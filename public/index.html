@@ -61,6 +61,19 @@
   .note { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #2b2530; padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
+  .btn { background: var(--ruby); color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .btn:hover { filter: brightness(1.1); }
+  .btn.ghost { background: var(--panel); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+  .rates { margin-left: auto; }
+  .cell.dim { opacity: .35; }
+  .rxpanel { margin: 0 24px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; }
+  .rxpanel h3 { margin: 0 0 6px; font-size: 14px; }
+  .rxpanel .hint { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+  .rxpanel .chunk { display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; }
+  .rxpanel code { flex: 1; display: block; background: #0d0b0e; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 12px; word-break: break-all; white-space: pre-wrap; }
+  .rxpanel .len { color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .rxpanel ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; columns: 2; }
+  @media (max-width: 760px) { .rxpanel { margin: 0 12px; } .rxpanel ul { columns: 1; } .rates { margin-left: 0; } }
   @media (max-width: 760px) {
     header, .controls, main { padding-left: 12px; padding-right: 12px; }
     input[type=text] { width: 140px; }
@@ -78,17 +91,15 @@
 <div class="controls">
   <div class="seg" id="groupSeg"></div>
   <label class="f">검색 <input type="text" id="q" placeholder="옵션 이름"></label>
-  <label class="f">표시
-    <select id="unit">
-      <option value="auto">자동</option><option value="exalted">엑잘</option>
-      <option value="divine">디바인</option><option value="chaos">카오스</option>
-    </select>
-  </label>
-  <label class="f">1디바인 = <input type="number" id="divRate" min="1"> 엑</label>
-  <label class="f">1카오스 = <input type="number" id="chaosRate" min="1"> 엑</label>
-  <label class="f">강조 기준 <input type="number" id="hot" min="0"> 엑 이상</label>
-  <label class="f"><input type="checkbox" id="hotOnly"> 기준 이상만</label>
+  <label class="f">가격 기준 <span class="seg" id="unitSeg">
+    <button data-unit="exalted">엑잘</button><button data-unit="chaos">카오스</button><button data-unit="divine">디바인</button>
+  </span></label>
+  <label class="f">기준 <input type="number" id="hot" min="0" step="any"> <span class="unitName"></span> 이상</label>
+  <label class="f"><input type="checkbox" id="hotOnly"> 기준 이상만 보기</label>
+  <button class="btn" id="rxAll">통합 정규식 만들기</button>
+  <label class="f rates">환산: 1디바인 = <input type="number" id="divRate" min="1"> 엑 · 1카오스 = <input type="number" id="chaosRate" min="1"> 엑</label>
 </div>
+<div class="rxpanel" id="rxPanel" hidden></div>
 
 <main>
   <table>
@@ -97,7 +108,7 @@
   </table>
   <p class="note">· 가격은 옵션 1개만 조건으로 검색한 결과라, 다른 좋은 옵션이 같이 붙은 루비 가격이 섞여 있어요. "최대" 열이 그 옵션 고롤의 대략적인 시장가예요.<br>
   · 화폐 시세는 직접 맞춰주세요(이 브라우저에 저장돼요). 엑잘·디바인·카오스 외의 화폐로 올라온 매물은 계산에서 빠져요.<br>
-  · 정규식은 해당 수치 이상을 찾도록 만들어져 있어요. 보관함 검색창에 붙여넣으면 돼요.</p>
+  · 정규식은 해당 수치 이상을 찾도록 짧게 만들어져 있어요. "통합 정규식 만들기"는 기준 이상인 옵션을 한 번에 찾는 정규식이에요. 보관함 검색창에 붙여넣으면 돼요.</p>
 </main>
 <div class="toast" id="toast"></div>
 
@@ -106,12 +117,17 @@ const $ = (s) => document.querySelector(s);
 const LS = (k, d) => { try { const v = localStorage.getItem('ruby:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
 const SAVE = (k, v) => { try { localStorage.setItem('ruby:' + k, JSON.stringify(v)); } catch {} };
 
+const UNIT_NAME = { exalted: '엑잘', chaos: '카오스', divine: '디바인' };
+const UNIT_SHORT = { exalted: '엑', chaos: '카', divine: '디' };
 const ui = {
-  group: LS('group', 'all'), q: '', unit: LS('unit', 'auto'),
-  divRate: LS('divRate', 530), chaosRate: LS('chaosRate', 72), hot: LS('hot', 30), hotOnly: LS('hotOnly', false),
-  sort: LS('sort', 'top'),
+  group: LS('group', 'all'), q: '',
+  unit: ['exalted', 'chaos', 'divine'].includes(LS('unit', '')) ? LS('unit', '') : 'exalted',
+  divRate: LS('divRate', 530), chaosRate: LS('chaosRate', 72),
+  hotEx: LS('hotEx', LS('hot', 30)), // 기준 금액은 엑잘로 저장하고 선택한 화폐로 바꿔서 보여줌
+  hotOnly: LS('hotOnly', false), sort: LS('sort', 'top'),
 };
 let data = null, source = '';
+const rate = (u) => (u === 'divine' ? ui.divRate : u === 'chaos' ? ui.chaosRate : 1);
 
 // ---------- 가격 계산 ----------
 function toEx(l) {
@@ -128,17 +144,22 @@ function stats(res) {
   const med = vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
   return { total: res.total, min: vals[0], med, n: vals.length };
 }
+function num(n) {
+  return n >= 100 ? Math.round(n).toLocaleString() : n >= 10 ? n.toFixed(0) : n >= 1 ? n.toFixed(1).replace(/\.0$/, '') : n.toFixed(2);
+}
 function fmt(ex) {
   if (ex == null) return '-';
-  const u = ui.unit === 'auto' ? (ex >= ui.divRate ? 'divine' : 'exalted') : ui.unit;
-  const n = u === 'divine' ? ex / ui.divRate : u === 'chaos' ? ex / ui.chaosRate : ex;
-  const s = n >= 100 ? Math.round(n).toLocaleString() : n >= 10 ? n.toFixed(0) : n >= 1 ? n.toFixed(1).replace(/\.0$/, '') : n.toFixed(2);
-  return s + ({ exalted: ' 엑', divine: ' 디바인', chaos: ' 카오스' })[u];
+  return `${num(ex / rate(ui.unit))} ${UNIT_SHORT[ui.unit]}`;
 }
+const hotOk = (s) => s && s.med != null && s.med >= ui.hotEx;
+const statOf = (mod, band) => stats(data.results[`${mod.key}@${band.label}`]);
 
 // ---------- 정규식 ----------
+// 짧은 정규식: 옵션마다 "다른 루비 옵션과 겹치지 않는 가장 짧은 글자 + 수치" 형태
+// (예: 방어도 20% 이상 → "어도 (2\d|[3-9]\d|\d{3})")
+const esc = (s) => s.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&');
 function geRegex(min) { // min 이상 숫자 (촉매 품질로 최대치를 넘는 경우도 포함)
-  if (min <= 1) return '\\d+';
+  if (min == null || min <= 1) return '\\d+';
   if (min < 10) return `([${min}-9]|\\d\\d)`;
   const t = Math.floor(min / 10), o = min % 10;
   const parts = [o === 0 ? `${t}\\d` : `${t}[${o}-9]`];
@@ -146,13 +167,68 @@ function geRegex(min) { // min 이상 숫자 (촉매 품질로 최대치를 넘�
   parts.push('\\d{3}');
   return `(${parts.join('|')})`;
 }
-function regexFor(mod, band) {
+let keyCache = null;
+function keyFor(mod) {
+  if (!keyCache) keyCache = new Map();
+  if (keyCache.has(mod.key)) return keyCache.get(mod.key);
   const lines = mod.text.split('\n');
-  const idx = lines.length > 1 ? 1 : 0; // 2줄 옵션은 더 구분되는 둘째 줄로
-  const v = band.values[idx];
-  let line = lines[idx].replace(/[.*+?^$()|[\]\\]/g, '\\$&');
-  line = line.replace(/\{\d\}/, v == null ? '' : geRegex(v));
-  return `"${line}"`;
+  const idx = lines.length > 1 ? 1 : 0; // 2줄 옵션은 더 구분되는 둘째 줄 기준
+  const line = lines[idx];
+  // 게임에서 문구가 완전히 같은 줄(예: 일반 방어도 / 훼손 방어도)은 구분할 수 없으니 비교에서 뺌
+  const norm = (s) => s.replace(/\{\d\}/g, '{}');
+  const others = data.mods.filter((m) => m.key !== mod.key).flatMap((m) => m.text.split('\n'))
+    .map(norm).filter((o) => o !== norm(line));
+  const ph = line.match(/\{\d\}/);
+  let key;
+  if (ph) {
+    // 수치 바로 앞 글자들을 늘려가며, 다른 옵션에 "같은 글자 + 수치"가 없을 때까지
+    const before = line.slice(0, ph.index);
+    const phIdx = Number(ph[0][1]);
+    for (let n = 2; n <= before.length; n++) {
+      const tail = before.slice(-n);
+      if (tail.trim().length < 2) continue;
+      if (!others.some((o) => o.includes(tail + '{'))) { key = { tail, phIdx }; break; }
+    }
+    // "효과 범위"처럼 다른 옵션 문구 안에 통째로 들어가면 줄 맨 앞(^)으로 고정
+    if (!key) key = { tail: before, phIdx, anchor: true };
+  } else {
+    // 수치 없는 옵션: 다른 옵션에 없는 가장 짧은 부분 글자
+    outer: for (let n = 3; n <= line.length; n++) {
+      for (let i = 0; i + n <= line.length; i++) {
+        const sub = line.slice(i, i + n);
+        if (sub.trim().length < n || /\{|\}/.test(sub)) continue;
+        if (!others.some((o) => o.includes(sub))) { key = { tail: sub, phIdx: null }; break outer; }
+      }
+    }
+    if (!key) key = { tail: line, phIdx: null };
+  }
+  keyCache.set(mod.key, key);
+  return key;
+}
+function rxPart(mod, band) {
+  const k = keyFor(mod);
+  const head = (k.anchor ? '^' : '') + esc(k.tail);
+  return k.phIdx == null ? head : head + geRegex(band.values[k.phIdx]);
+}
+const quote = (s) => (/\s/.test(s) ? `"${s}"` : s);
+function regexFor(mod, band) { return quote(rxPart(mod, band)); }
+
+// 기준 이상인 옵션들을 하나로 묶은 정규식 (보관함 검색창 250자 제한 → 넘으면 나눠서)
+const RX_LIMIT = 250;
+function combinedRegex() {
+  const picks = [];
+  for (const m of visibleMods(true)) {
+    const band = m.bands.find((b) => hotOk(statOf(m, b))); // 기준을 넘는 가장 낮은 수치
+    if (band) picks.push({ mod: m, band, part: rxPart(m, band) });
+  }
+  const chunks = [];
+  let cur = [];
+  for (const p of picks) {
+    const next = quote([...cur, p].map((x) => x.part).join('|'));
+    if (cur.length && next.length > RX_LIMIT) { chunks.push(cur); cur = [p]; } else cur.push(p);
+  }
+  if (cur.length) chunks.push(cur);
+  return chunks.map((c) => ({ items: c, rx: quote(c.map((x) => x.part).join('|')) }));
 }
 
 // ---------- 렌더 ----------
@@ -161,9 +237,9 @@ function bandCell(mod, band) {
   const need = mod.text.includes('{') ? band.values.filter((v) => v != null).map((v) => v + '+').join(' / ') : '';
   if (!res) return `<td><div class="cell"><div class="need">${band.label} ${need}</div><div class="pending">수집 대기</div></div></td>`;
   const s = stats(res);
-  const hot = s.med != null && s.med >= ui.hot;
+  const hot = hotOk(s);
   const url = `${data.tradeOrigin}/trade2/search/poe2/${encodeURIComponent(data.league)}/${res.queryId}`;
-  return `<td><div class="cell${hot ? ' hot' : ''}">
+  return `<td><div class="cell${hot ? ' hot' : ui.hotOnly ? ' dim' : ''}">
     <div class="need">${band.label} ${need}</div>
     <div class="med">${s.n ? fmt(s.med) : '매물 없음'}</div>
     <div class="meta">${s.n ? `최저 ${fmt(s.min)} · ` : ''}매물 ${res.total >= 10000 ? '1만+' : res.total.toLocaleString()}</div>
@@ -201,18 +277,43 @@ function render() {
   $('#thead').innerHTML = `<th>분류</th><th class="sort" data-sort="name">옵션 ${ui.sort === 'name' ? '▾' : ''}</th><th>범위</th>
     <th class="sort" data-sort="top" colspan="3">가격대별 중앙값 (최소 · 중간 · 최대) ${ui.sort === 'top' ? '▾ 최대 높은순' : ''}</th>`;
 
-  const q = ui.q.trim();
-  let mods = data.mods.filter((m) => (ui.group === 'all' || m.group === ui.group) && (!q || m.text.replace(/\{\d\}/g, '').includes(q)));
-  if (ui.hotOnly) mods = mods.filter((m) => m.bands.some((b) => (stats(data.results[`${m.key}@${b.label}`])?.med ?? -1) >= ui.hot));
-  mods.sort(ui.sort === 'name' ? (a, b) => a.text.localeCompare(b.text, 'ko') : (a, b) => topValue(b) - topValue(a));
+  // 화폐 단위 버튼 / 기준 입력칸
+  document.querySelectorAll('[data-unit]').forEach((b) => b.classList.toggle('on', b.dataset.unit === ui.unit));
+  document.querySelectorAll('.unitName').forEach((el) => (el.textContent = UNIT_NAME[ui.unit]));
+  const hotEl = $('#hot');
+  if (document.activeElement !== hotEl) hotEl.value = +(ui.hotEx / rate(ui.unit)).toFixed(2);
 
+  const mods = visibleMods(ui.hotOnly);
   $('#tbody').innerHTML = mods.length ? mods.map((m) => {
     const cells = m.bands.map((b) => bandCell(m, b));
     while (cells.length < 3) cells.unshift('<td></td>');
     return `<tr><td class="grp ${m.group}">${data.groups[m.group]}</td>
       <td class="mod">${m.text.replace(/\{\d\}/g, '#')}</td>
       <td class="range">${rangeText(m)}</td>${cells.join('')}</tr>`;
-  }).join('') : '<tr><td colspan="6" class="empty">조건에 맞는 옵션이 없어요.</td></tr>';
+  }).join('') : `<tr><td colspan="6" class="empty">${ui.hotOnly ? `기준(${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]}) 이상인 옵션이 아직 없어요.` : '조건에 맞는 옵션이 없어요.'}</td></tr>`;
+
+  if (!$('#rxPanel').hidden) renderRxPanel();
+}
+
+// 분류·검색 조건(+ 기준 이상만)에 맞는 옵션 목록
+function visibleMods(onlyHot) {
+  const q = ui.q.trim();
+  let mods = data.mods.filter((m) => (ui.group === 'all' || m.group === ui.group) && (!q || m.text.replace(/\{\d\}/g, '').includes(q)));
+  if (onlyHot) mods = mods.filter((m) => m.bands.some((b) => hotOk(statOf(m, b))));
+  return mods.sort(ui.sort === 'name' ? (a, b) => a.text.localeCompare(b.text, 'ko') : (a, b) => topValue(b) - topValue(a));
+}
+
+function renderRxPanel() {
+  const chunks = combinedRegex();
+  const total = chunks.reduce((n, c) => n + c.items.length, 0);
+  const cond = `기준 ${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]} 이상` + (ui.group !== 'all' ? ` · ${data.groups[ui.group]}` : '') + (ui.q.trim() ? ` · "${ui.q.trim()}"` : '');
+  $('#rxPanel').innerHTML = !total
+    ? `<h3>통합 정규식</h3><div class="hint">${cond}인 옵션이 아직 없어요. 기준을 낮추거나 수집이 더 쌓인 뒤에 다시 눌러보세요.</div>`
+    : `<h3>통합 정규식 · 옵션 ${total}개</h3>
+      <div class="hint">${cond} · 각 옵션은 기준을 넘는 가장 낮은 수치 이상으로 잡았어요. 보관함 검색창은 ${RX_LIMIT}자까지라 넘으면 나눠서 보여줘요.</div>
+      ${chunks.map((c, i) => `<div class="chunk"><code>${c.rx.replace(/</g, '&lt;')}</code>
+        <div><button class="btn ghost" data-rx="${encodeURIComponent(c.rx)}">${chunks.length > 1 ? `${i + 1}번 복사` : '복사'}</button><div class="len">${c.rx.length}자</div></div></div>`).join('')}
+      <ul>${chunks.flatMap((c) => c.items).map((p) => `<li>${p.mod.text.split('\n').join(' / ').replace(/\{(\d)\}/g, (_, i) => (p.band.values[i] ?? '') + '+')}</li>`).join('')}</ul>`;
 }
 
 // ---------- 데이터 ----------
@@ -237,17 +338,27 @@ async function load() {
 
 // ---------- 이벤트 ----------
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1400); }
-for (const k of ['divRate', 'chaosRate', 'hot']) {
+for (const k of ['divRate', 'chaosRate']) {
   const el = $('#' + k); el.value = ui[k];
-  el.addEventListener('input', () => { const v = Number(el.value); if (v > 0 || k === 'hot') { ui[k] = v; SAVE(k, v); render(); } });
+  el.addEventListener('input', () => { const v = Number(el.value); if (v > 0) { ui[k] = v; SAVE(k, v); render(); } });
 }
-$('#unit').value = ui.unit;
-$('#unit').addEventListener('change', (e) => { ui.unit = e.target.value; SAVE('unit', ui.unit); render(); });
+$('#hot').addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  if (v >= 0) { ui.hotEx = v * rate(ui.unit); SAVE('hotEx', ui.hotEx); render(); }
+});
 $('#hotOnly').checked = ui.hotOnly;
 $('#hotOnly').addEventListener('change', (e) => { ui.hotOnly = e.target.checked; SAVE('hotOnly', ui.hotOnly); render(); });
 $('#q').addEventListener('input', (e) => { ui.q = e.target.value; render(); });
 document.addEventListener('click', async (e) => {
   const g = e.target.closest('[data-g]'); if (g) { ui.group = g.dataset.g; SAVE('group', ui.group); render(); return; }
+  const u = e.target.closest('[data-unit]'); if (u) { ui.unit = u.dataset.unit; SAVE('unit', ui.unit); render(); return; }
+  if (e.target.closest('#rxAll')) {
+    const p = $('#rxPanel');
+    p.hidden = !p.hidden;
+    $('#rxAll').textContent = p.hidden ? '통합 정규식 만들기' : '통합 정규식 닫기';
+    if (!p.hidden && data) renderRxPanel();
+    return;
+  }
   const s = e.target.closest('[data-sort]'); if (s) { ui.sort = s.dataset.sort; SAVE('sort', ui.sort); render(); return; }
   const rx = e.target.closest('[data-rx]');
   if (rx) {
