@@ -181,7 +181,6 @@
     <option value="chg:desc">24시간 오른순</option><option value="chg:asc">24시간 내린순</option><option value="name:asc">이름순</option>
   </select></label>
   <button class="btn" id="rxAll">통합 정규식 만들기</button>
-  <label class="f rates">환산: 1디바인 = <input type="number" id="divRate" min="1"> 엑 · 1카오스 = <input type="number" id="chaosRate" min="1"> 엑</label>
 </div>
 <div class="rxpanel" id="rxPanel" hidden></div>
 
@@ -207,7 +206,7 @@ const UNIT_SHORT = { exalted: '엑', chaos: '카', divine: '디' };
 const ui = {
   group: LS('group', 'all'), q: '',
   unit: ['exalted', 'chaos', 'divine'].includes(LS('unit', '')) ? LS('unit', '') : 'exalted',
-  divRate: LS('divRate', 530), chaosRate: LS('chaosRate', 72),
+  divRate: 530, chaosRate: 72, // 수집 데이터의 자동 환산값으로 덮어씀
   hotEx: LS('hotEx', LS('hot', 30)), // 기준 금액은 엑잘로 저장하고 선택한 화폐로 바꿔서 보여줌
   hotOnly: LS('hotOnly', false),
   // 정렬: med(중앙값) · min(최저가) · count(매물) · chg(24시간) · name(옵션)
@@ -444,6 +443,7 @@ function render() {
     <span>리그 <b>${data.league}</b></span>
     <span>마지막 수집 <b>${last}</b></span>
     <span>수집 <b>${done}/${data.jobCount}</b></span>
+    <span>1디바인 ≈ <b>${num(ui.divRate)}</b>엑 · 1카오스 ≈ <b>${num(ui.chaosRate)}</b>엑</span>
     <span class="bar"><i style="width:${pct}%"></i></span>
     <span class="pill ${source === 'snapshot' || stale ? 'wait' : 'ok'}">${source === 'snapshot' ? '저장된 스냅샷' : stale ? '수집이 3시간 넘게 멈춤' : '1시간마다 자동 수집'}</span>`;
 
@@ -503,15 +503,13 @@ async function load() {
     }
   }
   data.bundles ||= []; data.history ||= {};
+  if (data.rates?.divine > 0) ui.divRate = data.rates.divine;
+  if (data.rates?.chaos > 0) ui.chaosRate = data.rates.chaos;
   render();
 }
 
 // ---------- 이벤트 ----------
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1400); }
-for (const k of ['divRate', 'chaosRate']) {
-  const el = $('#' + k); el.value = ui[k];
-  el.addEventListener('input', () => { const v = Number(el.value); if (v > 0) { ui[k] = v; SAVE(k, v); render(); } });
-}
 $('#hot').addEventListener('input', (e) => {
   const v = Number(e.target.value);
   if (v >= 0) { ui.hotEx = v * rate(ui.unit); SAVE('hotEx', ui.hotEx); render(); }

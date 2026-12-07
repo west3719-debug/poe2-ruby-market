@@ -6,7 +6,7 @@
 // 사용법: node scripts/collect-gh.mjs <폴더>
 
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { emptyState, runBatch, publicData } from '../lib/collector.mjs';
+import { emptyState, runBatch, publicData, updateRates } from '../lib/collector.mjs';
 
 const DIR = process.argv[2] || 'data-out';
 const MAX_JOBS = Number(process.env.JOBS_PER_RUN) || 84; // 거래소 한도 6시간 600회 → 시간당 100회 미만
@@ -41,6 +41,7 @@ async function save(state) {
 }
 
 const state = await loadState();
+await updateRates(state); // 화폐 환산 자동 갱신
 const started = Date.now();
 let done = 0;
 while (done < MAX_JOBS && Date.now() - started < MAX_MS) {
