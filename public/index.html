@@ -91,6 +91,14 @@
   .grp.combo { color: var(--gold); }
   .members { font-size: 12px; color: var(--muted); line-height: 1.6; }
   .tip { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+  td.rank { color: var(--muted); width: 36px; }
+  td.num { white-space: nowrap; text-align: right; }
+  td.num.med { font-weight: 600; font-size: 15px; }
+  tr.okrow td.num.med { color: #ff8a98; }
+  .pill.hotpill { background: var(--ruby-soft); color: #ff8a98; }
+  td.acts2 { white-space: nowrap; }
+  td.acts2 .linkbtn { margin-right: 8px; }
+  tr.detail td { background: rgba(255,255,255,.02); padding-top: 4px; }
   .rxpanel { margin: 0 24px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; }
   .rxpanel h3 { margin: 0 0 6px; font-size: 14px; }
   .rxpanel .hint { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
@@ -132,11 +140,9 @@
     <thead><tr id="thead"></tr></thead>
     <tbody id="tbody"><tr><td class="empty">시세 데이터를 불러오는 중…</td></tr></tbody>
   </table>
-  <p class="note">· <b>수치별 가격</b>: 그 수치 이상인 루비의 최저가 10개 중앙값이에요. 옵션 1개만 조건으로 검색해서, 다른 좋은 옵션이 같이 붙은 루비 가격도 섞여 있어요.<br>
-  · <b>가치 시작</b>: 가격이 기준을 처음 넘는 수치예요. 이 수치 이상이면 팔 만하다는 뜻이고, 정규식도 이 수치로 만들어요.<br>
-  · <b>24시간 변화</b>: 하루 전 수집 기록과 비교한 중앙값·매물 수 변화예요. 매물이 빠르게 줄면 잘 팔린다는 신호예요. 기록이 하루 치 안 쌓였으면 있는 기록 중 가장 오래된 것과 비교해요.<br>
-  · 화폐 시세는 직접 맞춰주세요(이 브라우저에 저장돼요). 엑잘·디바인·카오스 외의 화폐로 올라온 매물은 계산에서 빠져요.<br>
-  · 정규식은 해당 수치 이상을 찾도록 짧게 만들어져 있어요. "통합 정규식 만들기"는 기준 이상인 옵션을 한 번에 찾는 정규식이에요. 보관함 검색창에 붙여넣으면 돼요.</p>
+  <p class="note">· 가격은 그 옵션이 <b>기준 수치 이상</b> 붙은 루비의 즉시구매 최저가 10개 중앙값이에요. 옵션 하나만 조건으로 검색해서, 다른 좋은 옵션이 같이 붙은 루비 가격도 섞여 있어요.<br>
+  · <b>기준 수치</b>는 가격이 기준 금액을 처음 넘는 수치예요. 기준을 넘는 수치가 없으면 최대 수치 시세를 보여줘요. "수치별"을 누르면 수치마다 가격을 볼 수 있어요.<br>
+  · <b>24시간</b>은 하루 전과 비교한 중앙값 변화예요. 화폐 환산값은 직접 맞춰주세요(이 브라우저에 저장돼요).</p>
 </main>
 <div class="toast" id="toast"></div>
 
@@ -153,8 +159,9 @@ const ui = {
   divRate: LS('divRate', 530), chaosRate: LS('chaosRate', 72),
   hotEx: LS('hotEx', LS('hot', 30)), // 기준 금액은 엑잘로 저장하고 선택한 화폐로 바꿔서 보여줌
   hotOnly: LS('hotOnly', false),
-  // 정렬: price(최대 수치 가격) · count(최대 수치 매물) · start(가치 시작) · chg(24시간 가격 변화) · cchg(매물 변화) · name
-  sortKey: ['price', 'count', 'start', 'chg', 'cchg', 'name'].includes(LS('sortKey', '')) ? LS('sortKey', '') : 'price',
+  // 정렬: med(중앙값) · min(최저가) · count(매물) · chg(24시간) · name(옵션)
+  sortKey: ['med', 'min', 'count', 'chg', 'name'].includes(LS('sortKey2', '')) ? LS('sortKey2', '') : 'med',
+  open: new Set(), // "수치별" 펼친 옵션
   sortDir: LS('sortDir', 'desc'),
 };
 let data = null, source = '';
@@ -248,7 +255,7 @@ function regexFor(mod, band) { return quote(rxPart(mod, band)); }
 const RX_LIMIT = 250;
 function combinedRegex() {
   const picks = [];
-  for (const m of visibleMods(true)) {
+  for (const m of visibleMods()) {
     const band = m.bands.find((b) => hotOk(statOf(m, b))); // 기준을 넘는 가장 낮은 수치
     if (band) picks.push({ mod: m, band, part: rxPart(m, band) });
   }
@@ -265,132 +272,114 @@ function combinedRegex() {
 // ---------- 공통 ----------
 const isCombo = () => ui.group === 'combo';
 const tradeLink = (res) => `${data.tradeOrigin}/trade2/search/poe2/${encodeURIComponent(data.league)}/${res.queryId}`;
-const topBand = (m) => m.bands[m.bands.length - 1];
 const unitLabel = (v, m) => (v == null ? '' : m.text.includes('%') ? `${v}%` : `${v}`);
+const countText = (t) => (t >= 10000 ? '1만+' : t.toLocaleString());
 function startBand(m) { return m.bands.find((b) => hotOk(statOf(m, b))) || null; }
-function rangeText(mod) {
-  return mod.filters.map((f) => (f.min == null ? '' : f.min === f.max ? `${f.min}` : `${f.min}–${f.max}`)).filter(Boolean).join(' / ');
+function rangeText(m) {
+  const f = m.filters[0];
+  return f.min == null ? '-' : f.min === f.max ? `${unitLabel(f.min, m)}` : `${f.min}–${unitLabel(f.max, m)}`;
 }
-function countText(t) { return t >= 10000 ? '1만+' : t.toLocaleString(); }
 
 // 24시간 변화: 마지막 기록 vs 24시간 전에 가장 가까운 기록 (없으면 가장 오래된 기록, 3시간 이상 차이 날 때만)
 function change(id) {
   const h = data.history?.[id];
   if (!h || h.length < 2) return null;
   const last = h[h.length - 1];
-  const target = last[0] - 24 * 3600;
   let base = null;
-  for (const e of h) { if (e[0] <= target) base = e; }
+  for (const e of h) if (e[0] <= last[0] - 24 * 3600) base = e;
   if (!base) base = h[0];
-  const hours = (last[0] - base[0]) / 3600;
-  if (hours < 3) return null;
-  const pct = base[2] && last[2] != null ? ((last[2] - base[2]) / base[2]) * 100 : null;
-  return { pct, dn: last[1] - base[1], hours };
+  if ((last[0] - base[0]) / 3600 < 3 || !base[2] || last[2] == null) return null;
+  return ((last[2] - base[2]) / base[2]) * 100;
 }
-function changeHtml(c) {
-  if (!c) return '<span class="small">기록 쌓는 중</span>';
-  const p = c.pct == null ? '<span class="flat">-</span>'
-    : `<span class="${c.pct > 2 ? 'up' : c.pct < -2 ? 'down' : 'flat'}">${c.pct > 0 ? '▲' : c.pct < 0 ? '▼' : ''} ${Math.abs(c.pct).toFixed(0)}%</span>`;
-  const n = `<span class="${c.dn < 0 ? 'up' : c.dn > 0 ? 'down' : 'flat'}">매물 ${c.dn > 0 ? '+' : ''}${c.dn.toLocaleString()}</span>`;
-  return `<div class="chg">${p}</div><div class="small">${n}${c.hours < 22 ? ` · ${Math.round(c.hours)}시간 기준` : ''}</div>`;
+function chgHtml(p) {
+  if (p == null) return '<span class="small">-</span>';
+  return `<span class="${p > 2 ? 'up' : p < -2 ? 'down' : 'flat'}">${p > 0 ? '▲' : p < 0 ? '▼' : ''}${Math.abs(p).toFixed(0)}%</span>`;
 }
 
-// ---------- 정렬 ----------
-function sortList(items, valueOf, nameOf) {
+// ---------- 행 데이터 (옵션 하나 = 한 줄) ----------
+// 기준 수치 = 가격이 기준을 처음 넘는 수치. 없으면 최대 수치를 보여줌
+function modRowData(m) {
+  const sb = startBand(m);
+  const band = sb || m.bands[m.bands.length - 1];
+  const id = `${m.key}@${band.label}`;
+  const res = data.results[id];
+  const s = res ? stats(res) : null;
+  return {
+    kind: 'mod', m, band, id, res, s, ok: !!sb,
+    name: m.text.replace(/\{\d\}/g, '#'),
+    med: s?.n ? s.med : null, min: s?.n ? s.min : null, count: res ? res.total : null, chg: change(id),
+  };
+}
+function comboRowData(b, k) {
+  const id = `combo:${b.key}@${k}`;
+  const res = data.results[id];
+  const s = res ? stats(res) : null;
+  return {
+    kind: 'combo', b, k, id, res, s, ok: hotOk(s),
+    name: `${b.name} ${k}개 이상`,
+    med: s?.n ? s.med : null, min: s?.n ? s.min : null, count: res ? res.total : null, chg: change(id),
+  };
+}
+function rows() {
+  const q = ui.q.trim();
+  let list = isCombo()
+    ? data.bundles.filter((b) => !q || b.name.includes(q) || b.members.some((x) => x.text.includes(q))).flatMap((b) => b.levels.map((k) => comboRowData(b, k)))
+    : data.mods.filter((m) => (ui.group === 'all' || m.group === ui.group) && (!q || m.text.replace(/\{\d\}/g, '').includes(q))).map(modRowData);
+  if (ui.hotOnly) list = list.filter((r) => r.ok);
   if (ui.sortKey === 'name') {
     const d = ui.sortDir === 'asc' ? 1 : -1;
-    return items.sort((a, b) => d * nameOf(a).localeCompare(nameOf(b), 'ko'));
+    return list.sort((a, b) => d * a.name.localeCompare(b.name, 'ko'));
   }
-  // 값이 없는(수집 대기·매물 없음·기록 부족) 항목은 정렬 방향과 상관없이 맨 아래
   const d = ui.sortDir === 'desc' ? -1 : 1;
-  return items
-    .map((x) => ({ x, v: valueOf(x) }))
-    .sort((a, b) => (a.v == null) - (b.v == null) || (a.v == null ? 0 : d * (a.v - b.v)))
-    .map((o) => o.x);
+  const k = ui.sortKey;
+  // 값이 없는(수집 대기·매물 없음) 줄은 항상 맨 아래
+  return list.sort((a, b) => (a[k] == null) - (b[k] == null) || (a[k] == null ? 0 : d * (a[k] - b[k])));
 }
-function modSortValue(m) {
-  const tb = topBand(m), res = data.results[`${m.key}@${tb.label}`];
-  switch (ui.sortKey) {
-    case 'price': return res ? stats(res).med : null;
-    case 'count': return res ? res.total : null;
-    case 'start': { // 가치 시작 수치가 범위에서 얼마나 낮은지 (낮을수록 쉽게 돈이 됨)
-      const sb = startBand(m), f = m.filters[0];
-      if (!sb || sb.values[0] == null) return null;
-      return f.max > f.min ? (sb.values[0] - f.min) / (f.max - f.min) : 0;
-    }
-    case 'chg': return change(`${m.key}@${tb.label}`)?.pct ?? null;
-    case 'cchg': return change(`${m.key}@${tb.label}`)?.dn ?? null;
-  }
-  return null;
-}
-function comboSortValue(b) {
-  const id = `combo:${b.key}@${b.levels[0]}`, res = data.results[id];
-  switch (ui.sortKey) {
-    case 'price': return res ? stats(res).med : null;
-    case 'count': return res ? res.total : null;
-    case 'start': { const r3 = data.results[`combo:${b.key}@3`]; return r3 ? stats(r3).med : null; }
-    case 'chg': return change(id)?.pct ?? null;
-    case 'cchg': return change(id)?.dn ?? null;
-  }
-  return null;
-}
-function sortBtn(key, label, title) {
-  const on = ui.sortKey === key;
-  const arrow = ui.sortDir === 'desc' ? '▼' : '▲';
-  return `<button class="sb${on ? ' on' : ''}" data-sk="${key}" title="${title}">${label}${on ? ' ' + arrow : ''}</button>`;
-}
-
-// 분류·검색 조건(+ 기준 이상만)에 맞는 옵션 목록
-function visibleMods(onlyHot) {
-  const q = ui.q.trim();
-  let mods = data.mods.filter((m) => (ui.group === 'all' || ui.group === 'combo' || m.group === ui.group) && (!q || m.text.replace(/\{\d\}/g, '').includes(q)));
-  if (onlyHot) mods = mods.filter((m) => startBand(m));
-  return sortList(mods, modSortValue, (m) => m.text);
-}
-function visibleCombos() {
-  const q = ui.q.trim();
-  let list = data.bundles.filter((b) => !q || b.name.includes(q) || b.members.some((m) => m.text.includes(q)));
-  if (ui.hotOnly) list = list.filter((b) => b.levels.some((k) => hotOk(stats(data.results[`combo:${b.key}@${k}`]))));
-  return sortList(list, comboSortValue, (b) => b.name);
+// 통합 정규식용: 분류·검색 조건 안에서 기준 이상인 옵션 (조합 탭에서는 전체 옵션)
+function visibleMods() {
+  const q = isCombo() ? '' : ui.q.trim();
+  return data.mods.filter((m) => (ui.group === 'all' || isCombo() || m.group === ui.group) && (!q || m.text.replace(/\{\d\}/g, '').includes(q)) && startBand(m));
 }
 
 // ---------- 렌더 ----------
+function th(key, label) {
+  const on = ui.sortKey === key;
+  return `<th class="sort" data-sk="${key}">${label}${on ? (ui.sortDir === 'desc' ? ' ▼' : ' ▲') : ''}</th>`;
+}
 function curveHtml(m) {
   return `<div class="curve">${m.bands.map((b) => {
     const res = data.results[`${m.key}@${b.label}`];
-    const v = b.values[0];
-    const vl = v == null ? '보유' : unitLabel(v, m) + '+';
+    const vl = b.values[0] == null ? '보유' : unitLabel(b.values[0], m) + '+';
     if (!res) return `<div class="pt wait"><div class="v">${vl}</div><div class="p">수집 대기</div></div>`;
-    const s = stats(res), hot = hotOk(s);
-    return `<a class="pt${hot ? ' hot' : ui.hotOnly ? ' dim' : ''}" href="${tradeLink(res)}" target="_blank" rel="noopener" title="${vl} · 최저 ${fmt(s.min)} · 매물 ${countText(res.total)} — 누르면 거래소">
+    const s = stats(res);
+    return `<a class="pt${hotOk(s) ? ' hot' : ''}" href="${tradeLink(res)}" target="_blank" rel="noopener">
       <div class="v">${vl}</div><div class="p">${s.n ? fmt(s.med) : '없음'}</div><div class="n">매물 ${countText(res.total)}</div></a>`;
   }).join('')}</div>`;
 }
-function modRow(m) {
-  const sb = startBand(m);
-  const start = sb
-    ? `<div class="start"><b>${sb.values[0] == null ? '보유' : unitLabel(sb.values[0], m) + '+'}</b></div>
-       <button class="linkbtn" data-rx="${encodeURIComponent(regexFor(m, sb))}">정규식</button>`
-    : '<span class="small">기준 미달</span>';
-  return `<tr><td class="grp ${m.group}">${data.groups[m.group]}</td>
-    <td class="mod">${m.text.replace(/\{\d\}/g, '#')}<div class="small">${rangeText(m)}</div></td>
-    <td>${curveHtml(m)}</td>
-    <td>${start}</td>
-    <td>${changeHtml(change(`${m.key}@${topBand(m).label}`))}</td></tr>`;
+function verdict(r) {
+  if (!r.res) return '<span class="pill">수집 대기</span>';
+  return r.ok ? '<span class="pill hotpill">기준 이상</span>' : '<span class="pill">기준 미달</span>';
 }
-function comboCell(b, k) {
-  const res = data.results[`combo:${b.key}@${k}`];
-  if (!res) return `<div class="pt wait" style="display:inline-block"><div class="v">${k}개 이상</div><div class="p">수집 대기</div></div>`;
-  const s = stats(res), hot = hotOk(s);
-  return `<a class="pt${hot ? ' hot' : ui.hotOnly ? ' dim' : ''}" style="display:inline-block" href="${tradeLink(res)}" target="_blank" rel="noopener" title="최저 ${fmt(s.min)} — 누르면 거래소">
-    <div class="v">${k}개 이상</div><div class="p">${s.n ? fmt(s.med) : '없음'}</div><div class="n">최저 ${s.n ? fmt(s.min) : '-'} · 매물 ${countText(res.total)}</div></a>`;
-}
-function comboRow(b) {
-  const members = b.members.map((m) => `· ${m.text.replace('{0}', m.good + '+')}`).join('<br>');
-  return `<tr><td class="grp combo">${b.name}</td>
-    <td class="members">${members}</td>
-    <td><div class="curve">${b.levels.map((k) => comboCell(b, k)).join('')}</div></td>
-    <td>${changeHtml(change(`combo:${b.key}@${b.levels[0]}`))}</td></tr>`;
+function rowHtml(r, i) {
+  const link = r.res ? `<a class="linkbtn" href="${tradeLink(r.res)}" target="_blank" rel="noopener">거래소</a>` : '';
+  if (r.kind === 'combo') {
+    const members = r.b.members.map((x) => x.text.replace('{0}', x.good + '+')).join('\n');
+    return `<tr class="${r.ok ? 'okrow' : ''}"><td class="rank">${i + 1}</td><td class="grp combo">조합</td>
+      <td><div>${r.name}</div><div class="small" title="${members}">${r.b.members.map((x) => x.text.replace(/ \{0\}.*$/, '').replace(/\{0\}/, '')).join(' · ')}</div></td>
+      <td>${verdict(r)}</td><td class="small">각 옵션 절반 이상</td>
+      <td class="num">${r.count == null ? '-' : countText(r.count)}</td><td class="num">${fmt(r.min)}</td><td class="num med">${fmt(r.med)}</td>
+      <td class="num">${chgHtml(r.chg)}</td><td>${link}</td></tr>`;
+  }
+  const m = r.m, open = ui.open.has(m.key);
+  const val = r.band.values[0] == null ? '보유' : unitLabel(r.band.values[0], m) + ' 이상';
+  return `<tr class="${r.ok ? 'okrow' : ''}"><td class="rank">${i + 1}</td><td class="grp ${m.group}">${data.groups[m.group]}</td>
+    <td>${r.name}</td><td>${verdict(r)}</td>
+    <td><b>${val}</b><div class="small">범위 ${rangeText(m)}</div></td>
+    <td class="num">${r.count == null ? '-' : countText(r.count)}</td><td class="num">${fmt(r.min)}</td><td class="num med">${fmt(r.med)}</td>
+    <td class="num">${chgHtml(r.chg)}</td>
+    <td class="acts2"><button class="linkbtn" data-rx="${encodeURIComponent(regexFor(m, r.band))}">정규식</button>${link}
+      <button class="linkbtn" data-open="${m.key}">수치별 ${open ? '▴' : '▾'}</button></td></tr>
+    ${open ? `<tr class="detail"><td></td><td colspan="9">${curveHtml(m)}</td></tr>` : ''}`;
 }
 
 function render() {
@@ -398,47 +387,31 @@ function render() {
   // 상태
   const done = Object.keys(data.results).length;
   const pct = Math.min(100, Math.round((done / data.jobCount) * 100));
-  const paused = data.pausedUntil > Date.now();
   const stale = !data.lastRunAt || Date.now() - new Date(data.lastRunAt) > 3 * 3600 * 1000;
   const last = data.lastRunAt ? new Date(data.lastRunAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '없음';
   $('#status').innerHTML = `
     <span>리그 <b>${data.league}</b></span>
     <span>마지막 수집 <b>${last}</b></span>
-    <span>수집 <b>${done}/${data.jobCount}</b> (${data.cycle}바퀴째)</span>
+    <span>수집 <b>${done}/${data.jobCount}</b></span>
     <span class="bar"><i style="width:${pct}%"></i></span>
-    <span class="pill ${source === 'snapshot' || stale ? 'wait' : data.lastError ? 'err' : 'ok'}">${
-      source === 'snapshot' ? '저장된 스냅샷' : stale ? '수집이 3시간 넘게 멈춤' : data.lastError ? '최근 오류: ' + data.lastError.message : '1시간마다 자동 수집'}</span>`;
+    <span class="pill ${source === 'snapshot' || stale ? 'wait' : 'ok'}">${source === 'snapshot' ? '저장된 스냅샷' : stale ? '수집이 3시간 넘게 멈춤' : '1시간마다 자동 수집'}</span>`;
 
-  // 분류 버튼 (+ 빌드 조합)
+  // 탭
   const groups = { all: '전체', ...data.groups, ...(data.bundles?.length ? { combo: '빌드 조합' } : {}) };
-  if (!groups[ui.group]) ui.group = 'all'; // 없어진 분류가 저장돼 있으면 전체로
+  if (!groups[ui.group]) ui.group = 'all';
   $('#groupSeg').innerHTML = Object.entries(groups).map(([k, v]) => `<button data-g="${k}" class="${ui.group === k ? 'on' : ''}">${v}</button>`).join('');
 
-  // 화폐 단위 버튼 / 기준 입력칸
+  // 화폐 단위 / 기준 금액
   document.querySelectorAll('[data-unit]').forEach((b) => b.classList.toggle('on', b.dataset.unit === ui.unit));
   document.querySelectorAll('.unitName').forEach((el) => (el.textContent = UNIT_NAME[ui.unit]));
   const hotEl = $('#hot');
   if (document.activeElement !== hotEl) hotEl.value = +(ui.hotEx / rate(ui.unit)).toFixed(2);
-  const hotText = `${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]}`;
 
-  if (isCombo()) {
-    $('#tip').textContent = '같은 빌드에 쓰는 옵션이 좋은 수치(범위의 절반 이상)로 2개·3개 이상 붙은 루비의 시세예요. 칸을 누르면 거래소 검색이 열려요.';
-    $('#thead').innerHTML = `<th>빌드</th><th>${sortBtn('name', '이름', '이름순')} 포함 옵션 (좋은 수치)</th>
-      <th>${sortBtn('price', '2개 이상 가격', '2개 이상 중앙값순')}${sortBtn('count', '매물', '2개 이상 매물순')}${sortBtn('start', '3개 이상 가격', '3개 이상 중앙값순')}</th>
-      <th>24시간 ${sortBtn('chg', '가격', '24시간 가격 변화순')}${sortBtn('cchg', '매물', '24시간 매물 변화순')}</th>`;
-    const list = visibleCombos();
-    $('#tbody').innerHTML = list.length ? list.map(comboRow).join('')
-      : `<tr><td colspan="4" class="empty">${ui.hotOnly ? `기준(${hotText}) 이상인 조합이 아직 없어요.` : '조건에 맞는 조합이 없어요.'}</td></tr>`;
-  } else {
-    $('#tip').textContent = '';
-    $('#thead').innerHTML = `<th>분류</th><th>${sortBtn('name', '옵션', '이름순')}</th>
-      <th>수치별 가격 (그 수치 이상) ${sortBtn('price', '최대 수치 가격', '최대 수치 중앙값순')}${sortBtn('count', '매물', '최대 수치 매물순')}</th>
-      <th>가치 시작 ${sortBtn('start', '낮은 수치', '기준을 넘는 수치가 범위에서 낮은 순')}</th>
-      <th>24시간 ${sortBtn('chg', '가격', '최대 수치 24시간 가격 변화순')}${sortBtn('cchg', '매물', '최대 수치 24시간 매물 변화순')}</th>`;
-    const mods = visibleMods(ui.hotOnly);
-    $('#tbody').innerHTML = mods.length ? mods.map(modRow).join('')
-      : `<tr><td colspan="5" class="empty">${ui.hotOnly ? `기준(${hotText}) 이상인 옵션이 아직 없어요.` : '조건에 맞는 옵션이 없어요.'}</td></tr>`;
-  }
+  $('#thead').innerHTML = `<th>순위</th><th>분류</th>${th('name', '옵션')}<th>가치 판정</th><th>기준 수치</th>
+    ${th('count', '매물')}${th('min', '최저가')}${th('med', '중앙값')}${th('chg', '24시간')}<th>동작</th>`;
+  const list = rows();
+  $('#tbody').innerHTML = list.length ? list.map(rowHtml).join('')
+    : `<tr><td colspan="10" class="empty">${ui.hotOnly ? `기준(${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]}) 이상인 항목이 아직 없어요.` : '조건에 맞는 항목이 없어요.'}</td></tr>`;
 
   if (!$('#rxPanel').hidden) renderRxPanel();
 }
@@ -446,14 +419,13 @@ function render() {
 function renderRxPanel() {
   const chunks = combinedRegex();
   const total = chunks.reduce((n, c) => n + c.items.length, 0);
-  const cond = `기준 ${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]} 이상` + (ui.group !== 'all' && ui.group !== 'combo' ? ` · ${data.groups[ui.group]}` : '') + (ui.q.trim() ? ` · "${ui.q.trim()}"` : '');
+  const cond = `기준 ${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]} 이상`;
   $('#rxPanel').innerHTML = !total
     ? `<h3>통합 정규식</h3><div class="hint">${cond}인 옵션이 아직 없어요. 기준을 낮추거나 수집이 더 쌓인 뒤에 다시 눌러보세요.</div>`
     : `<h3>통합 정규식 · 옵션 ${total}개</h3>
-      <div class="hint">${cond} · 각 옵션은 가치 시작 수치 이상으로 잡았어요. 보관함 검색창은 ${RX_LIMIT}자까지라 넘으면 나눠서 보여줘요.</div>
+      <div class="hint">${cond} · 각 옵션의 기준 수치 이상을 찾아요. 보관함 검색창은 ${RX_LIMIT}자까지라 넘으면 나눠서 보여줘요.</div>
       ${chunks.map((c, i) => `<div class="chunk"><code>${c.rx.replace(/</g, '&lt;')}</code>
-        <div><button class="btn ghost" data-rx="${encodeURIComponent(c.rx)}">${chunks.length > 1 ? `${i + 1}번 복사` : '복사'}</button><div class="len">${c.rx.length}자</div></div></div>`).join('')}
-      <ul>${chunks.flatMap((c) => c.items).map((p) => `<li>${p.mod.text.replace(/\{(\d)\}/g, (_, i) => (p.band.values[i] ?? '') + '+')}</li>`).join('')}</ul>`;
+        <div><button class="btn ghost" data-rx="${encodeURIComponent(c.rx)}">${chunks.length > 1 ? `${i + 1}번 복사` : '복사'}</button><div class="len">${c.rx.length}자</div></div></div>`).join('')}`;
 }
 
 // ---------- 데이터 ----------
@@ -466,7 +438,9 @@ async function load() {
     data = await r.json(); source = 'live';
   } catch {
     try {
-      const r = await fetch('data/snapshot.json', { cache: 'no-store' });
+      // 예비: 예전 넷리파이 수집 데이터 → 그것도 없으면 저장된 스냅샷
+      let r = await fetch('/market-data', { cache: 'no-store' });
+      if (!r.ok) r = await fetch('data/snapshot.json', { cache: 'no-store' });
       if (!r.ok) throw new Error(r.status);
       data = await r.json(); source = 'snapshot';
     } catch {
@@ -506,10 +480,12 @@ document.addEventListener('click', async (e) => {
   if (s) {
     const key = s.dataset.sk;
     if (ui.sortKey === key) ui.sortDir = ui.sortDir === 'desc' ? 'asc' : 'desc';
-    else { ui.sortKey = key; ui.sortDir = key === 'name' || (key === 'start' && !isCombo()) ? 'asc' : 'desc'; }
-    SAVE('sortKey', ui.sortKey); SAVE('sortDir', ui.sortDir);
+    else { ui.sortKey = key; ui.sortDir = key === 'name' ? 'asc' : 'desc'; }
+    SAVE('sortKey2', ui.sortKey); SAVE('sortDir', ui.sortDir);
     render(); return;
   }
+  const o = e.target.closest('[data-open]');
+  if (o) { ui.open.has(o.dataset.open) ? ui.open.delete(o.dataset.open) : ui.open.add(o.dataset.open); render(); return; }
   const rx = e.target.closest('[data-rx]');
   if (rx) {
     const text = decodeURIComponent(rx.dataset.rx);
