@@ -106,7 +106,53 @@
   .rxpanel code { flex: 1; display: block; background: #0d0b0e; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 12px; word-break: break-all; white-space: pre-wrap; }
   .rxpanel .len { color: var(--muted); font-size: 11px; white-space: nowrap; }
   .rxpanel ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; columns: 2; }
+  .mobile-only { display: none; }
   @media (max-width: 760px) { .rxpanel { margin: 0 12px; } .rxpanel ul { columns: 1; } .rates { margin-left: 0; } }
+  /* ---------- 폰: 표 대신 카드 ---------- */
+  @media (max-width: 760px) {
+    body { font-size: 15px; }
+    header { padding: 14px 14px 10px; }
+    h1 { font-size: 19px; }
+    .sub { display: none; }
+    .status { gap: 4px 12px; font-size: 12px; margin-top: 8px; }
+    .bar { width: 100%; order: 9; }
+    .controls { position: static; padding: 10px 14px; gap: 8px; }
+    .controls .seg { flex-wrap: wrap; }
+    .controls label.f { font-size: 13px; }
+    #q { width: 100%; }
+    label.f:has(#q) { flex: 1 1 100%; }
+    .mobile-only { display: inline-flex; }
+    .rates { font-size: 12px; }
+    .rates input { width: 64px; }
+    main { padding: 8px 10px 60px; }
+    thead { display: none; }
+    table, tbody { display: block; }
+    tbody tr:not(.detail) {
+      display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 4px 8px;
+      grid-template-areas: "name name name verdict" "std std std std" "med min count chg" "acts acts acts acts";
+      padding: 12px 12px 10px; margin-bottom: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    }
+    tbody tr.okrow:not(.detail) { border-color: rgba(224,71,91,.45); }
+    tbody td { display: block; padding: 0; border: 0; background: none !important; }
+    td.rank, td.grp { display: none; }
+    td.c-name { grid-area: name; font-weight: 600; font-size: 15px; white-space: normal; }
+    td.c-name .small { font-weight: 400; font-size: 12px; margin-top: 2px; }
+    label.f { white-space: nowrap; }
+    td.c-verdict { grid-area: verdict; justify-self: end; }
+    td.c-std { grid-area: std; font-size: 13px; }
+    td.c-med { grid-area: med; } td.c-min { grid-area: min; } td.c-count { grid-area: count; } td.c-chg { grid-area: chg; }
+    td.num { text-align: left; font-size: 14px; }
+    td.num::before { content: attr(data-l); display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+    td.num.med { font-size: 17px; }
+    td.c-acts { grid-area: acts; padding-top: 6px; border-top: 1px solid var(--line); margin-top: 2px; }
+    td.c-acts .linkbtn { font-size: 13px; margin-right: 14px; }
+    .pill { white-space: nowrap; }
+    tr.detail { display: block; margin: -4px 0 10px; }
+    tr.detail td { display: block; padding: 6px 4px; }
+    tr.detail td:first-child { display: none; }
+    .pt { min-width: 0; flex: 1 1 30%; }
+    tr.empty-row td, td.empty { display: block; }
+  }
   @media (max-width: 760px) {
     header, .controls, main { padding-left: 12px; padding-right: 12px; }
     input[type=text] { width: 140px; }
@@ -129,6 +175,11 @@
   </span></label>
   <label class="f">기준 <input type="number" id="hot" min="0" step="any"> <span class="unitName"></span> 이상</label>
   <label class="f"><input type="checkbox" id="hotOnly"> 기준 이상만 보기</label>
+  <label class="f mobile-only">정렬 <select id="sortSel">
+    <option value="med:desc">중앙값 높은순</option><option value="med:asc">중앙값 낮은순</option>
+    <option value="min:desc">최저가 높은순</option><option value="count:desc">매물 많은순</option><option value="count:asc">매물 적은순</option>
+    <option value="chg:desc">24시간 오른순</option><option value="chg:asc">24시간 내린순</option><option value="name:asc">이름순</option>
+  </select></label>
   <button class="btn" id="rxAll">통합 정규식 만들기</button>
   <label class="f rates">환산: 1디바인 = <input type="number" id="divRate" min="1"> 엑 · 1카오스 = <input type="number" id="chaosRate" min="1"> 엑</label>
 </div>
@@ -365,19 +416,19 @@ function rowHtml(r, i) {
   if (r.kind === 'combo') {
     const members = r.b.members.map((x) => x.text.replace('{0}', x.good + '+')).join('\n');
     return `<tr class="${r.ok ? 'okrow' : ''}"><td class="rank">${i + 1}</td><td class="grp combo">조합</td>
-      <td><div>${r.name}</div><div class="small" title="${members}">${r.b.members.map((x) => x.text.replace(/ \{0\}.*$/, '').replace(/\{0\}/, '')).join(' · ')}</div></td>
-      <td>${verdict(r)}</td><td class="small">각 옵션 절반 이상</td>
-      <td class="num">${r.count == null ? '-' : countText(r.count)}</td><td class="num">${fmt(r.min)}</td><td class="num med">${fmt(r.med)}</td>
-      <td class="num">${chgHtml(r.chg)}</td><td>${link}</td></tr>`;
+      <td class="c-name"><div>${r.name}</div><div class="small" title="${members}">${r.b.members.map((x) => x.text.replace(/ \{0\}.*$/, '').replace(/\{0\}/, '')).join(' · ')}</div></td>
+      <td class="c-verdict">${verdict(r)}</td><td class="c-std small">각 옵션 절반 이상</td>
+      <td class="num c-count" data-l="매물">${r.count == null ? '-' : countText(r.count)}</td><td class="num c-min" data-l="최저">${fmt(r.min)}</td><td class="num med c-med" data-l="중앙값">${fmt(r.med)}</td>
+      <td class="num c-chg" data-l="24시간">${chgHtml(r.chg)}</td><td class="acts2 c-acts">${link}</td></tr>`;
   }
   const m = r.m, open = ui.open.has(m.key);
   const val = r.band.values[0] == null ? '보유' : unitLabel(r.band.values[0], m) + ' 이상';
   return `<tr class="${r.ok ? 'okrow' : ''}"><td class="rank">${i + 1}</td><td class="grp ${m.group}">${data.groups[m.group]}</td>
-    <td>${r.name}</td><td>${verdict(r)}</td>
-    <td><b>${val}</b><div class="small">범위 ${rangeText(m)}</div></td>
-    <td class="num">${r.count == null ? '-' : countText(r.count)}</td><td class="num">${fmt(r.min)}</td><td class="num med">${fmt(r.med)}</td>
-    <td class="num">${chgHtml(r.chg)}</td>
-    <td class="acts2"><button class="linkbtn" data-rx="${encodeURIComponent(regexFor(m, r.band))}">정규식</button>${link}
+    <td class="c-name">${r.name}</td><td class="c-verdict">${verdict(r)}</td>
+    <td class="c-std"><b>${val}</b><span class="small"> · 범위 ${rangeText(m)}</span></td>
+    <td class="num c-count" data-l="매물">${r.count == null ? '-' : countText(r.count)}</td><td class="num c-min" data-l="최저">${fmt(r.min)}</td><td class="num med c-med" data-l="중앙값">${fmt(r.med)}</td>
+    <td class="num c-chg" data-l="24시간">${chgHtml(r.chg)}</td>
+    <td class="acts2 c-acts"><button class="linkbtn" data-rx="${encodeURIComponent(regexFor(m, r.band))}">정규식</button>${link}
       <button class="linkbtn" data-open="${m.key}">수치별 ${open ? '▴' : '▾'}</button></td></tr>
     ${open ? `<tr class="detail"><td></td><td colspan="9">${curveHtml(m)}</td></tr>` : ''}`;
 }
@@ -407,6 +458,8 @@ function render() {
   const hotEl = $('#hot');
   if (document.activeElement !== hotEl) hotEl.value = +(ui.hotEx / rate(ui.unit)).toFixed(2);
 
+  const sv = `${ui.sortKey}:${ui.sortDir}`;
+  if ([...$('#sortSel').options].some((o) => o.value === sv)) $('#sortSel').value = sv;
   $('#thead').innerHTML = `<th>순위</th><th>분류</th>${th('name', '옵션')}<th>가치 판정</th><th>기준 수치</th>
     ${th('count', '매물')}${th('min', '최저가')}${th('med', '중앙값')}${th('chg', '24시간')}<th>동작</th>`;
   const list = rows();
@@ -464,6 +517,10 @@ $('#hot').addEventListener('input', (e) => {
   if (v >= 0) { ui.hotEx = v * rate(ui.unit); SAVE('hotEx', ui.hotEx); render(); }
 });
 $('#hotOnly').checked = ui.hotOnly;
+$('#sortSel').addEventListener('change', (e) => {
+  const [k, d] = e.target.value.split(':');
+  ui.sortKey = k; ui.sortDir = d; SAVE('sortKey2', k); SAVE('sortDir', d); render();
+});
 $('#hotOnly').addEventListener('change', (e) => { ui.hotOnly = e.target.checked; SAVE('hotOnly', ui.hotOnly); render(); });
 $('#q').addEventListener('input', (e) => { ui.q = e.target.value; render(); });
 document.addEventListener('click', async (e) => {
