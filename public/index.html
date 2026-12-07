@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POE2 루비 옵션 시세</title>
+<style>
+  :root {
+    --bg: #121013; --panel: #1b181c; --line: #2e2a30; --text: #e9e3dc; --muted: #9a9198;
+    --ruby: #e0475b; --ruby-soft: rgba(224,71,91,.14); --gold: #d8b15f; --good: #6fcf8f; --warn: #e3a34b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+  a { color: inherit; }
+  header { padding: 22px 24px 14px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, #1e1418, var(--bg)); }
+  h1 { margin: 0; font-size: 22px; letter-spacing: -.3px; }
+  h1 span { color: var(--ruby); }
+  .sub { color: var(--muted); margin-top: 2px; }
+  .status { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; font-size: 13px; }
+  .status b { font-weight: 600; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; background: var(--line); }
+  .pill.ok { background: rgba(111,207,143,.15); color: var(--good); }
+  .pill.wait { background: rgba(227,163,75,.15); color: var(--warn); }
+  .pill.err { background: var(--ruby-soft); color: var(--ruby); }
+  .bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; width: 220px; align-self: center; }
+  .bar i { display: block; height: 100%; background: var(--ruby); }
+
+  .controls { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding: 10px 24px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { background: none; border: 0; color: var(--muted); padding: 5px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--ruby-soft); color: var(--text); }
+  label.f { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+  input[type=text], input[type=number], select { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 13px; }
+  input[type=number] { width: 72px; }
+  input[type=text] { width: 200px; }
+
+  main { padding: 12px 24px 60px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; cursor: default; }
+  th.sort { cursor: pointer; }
+  th.sort:hover { color: var(--text); }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+  .grp { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .grp.prefix { color: #e7a07a; } .grp.suffix { color: #9bb8e8; } .grp.special { color: var(--gold); }
+  .grp.desecrated, .grp.desecratedSuffix { color: #b99be0; } .grp.corrupted { color: var(--ruby); }
+  .mod { white-space: pre-line; }
+  .range { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .cell { min-width: 120px; }
+  .cell .need { font-size: 11px; color: var(--muted); }
+  .cell .med { font-size: 15px; font-weight: 600; }
+  .cell .meta { font-size: 11px; color: var(--muted); }
+  .cell.hot { background: var(--ruby-soft); border-radius: 6px; }
+  .cell.hot .med { color: #ff8a98; }
+  .cell .acts { display: flex; gap: 8px; margin-top: 2px; font-size: 11px; }
+  .cell .acts a, .cell .acts button { color: var(--muted); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .cell .acts a:hover, .cell .acts button:hover { color: var(--text); }
+  .pending { color: #5f585e; font-size: 12px; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .note { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #2b2530; padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 760px) {
+    header, .controls, main { padding-left: 12px; padding-right: 12px; }
+    input[type=text] { width: 140px; }
+    .range { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>◆</span> POE2 루비 옵션 시세 · 즉시구매</h1>
+  <div class="sub">카카오 거래소 즉시구매 매물 기준 · 옵션 하나만 조건으로 걸었을 때 최저가 10개 매물의 중앙값</div>
+  <div class="status" id="status">불러오는 중…</div>
+</header>
+
+<div class="controls">
+  <div class="seg" id="groupSeg"></div>
+  <label class="f">검색 <input type="text" id="q" placeholder="옵션 이름"></label>
+  <label class="f">표시
+    <select id="unit">
+      <option value="auto">자동</option><option value="exalted">엑잘</option>
+      <option value="divine">디바인</option><option value="chaos">카오스</option>
+    </select>
+  </label>
+  <label class="f">1디바인 = <input type="number" id="divRate" min="1"> 엑</label>
+  <label class="f">1카오스 = <input type="number" id="chaosRate" min="1"> 엑</label>
+  <label class="f">강조 기준 <input type="number" id="hot" min="0"> 엑 이상</label>
+  <label class="f"><input type="checkbox" id="hotOnly"> 기준 이상만</label>
+</div>
+
+<main>
+  <table>
+    <thead><tr id="thead"></tr></thead>
+    <tbody id="tbody"><tr><td class="empty">시세 데이터를 불러오는 중…</td></tr></tbody>
+  </table>
+  <p class="note">· 가격은 옵션 1개만 조건으로 검색한 결과라, 다른 좋은 옵션이 같이 붙은 루비 가격이 섞여 있어요. "최대" 열이 그 옵션 고롤의 대략적인 시장가예요.<br>
+  · 화폐 시세는 직접 맞춰주세요(이 브라우저에 저장돼요). 엑잘·디바인·카오스 외의 화폐로 올라온 매물은 계산에서 빠져요.<br>
+  · 정규식은 해당 수치 이상을 찾도록 만들어져 있어요. 보관함 검색창에 붙여넣으면 돼요.</p>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const LS = (k, d) => { try { const v = localStorage.getItem('ruby:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+const SAVE = (k, v) => { try { localStorage.setItem('ruby:' + k, JSON.stringify(v)); } catch {} };
+
+const ui = {
+  group: LS('group', 'all'), q: '', unit: LS('unit', 'auto'),
+  divRate: LS('divRate', 530), chaosRate: LS('chaosRate', 72), hot: LS('hot', 30), hotOnly: LS('hotOnly', false),
+  sort: LS('sort', 'top'),
+};
+let data = null, source = '';
+
+// ---------- 가격 계산 ----------
+function toEx(l) {
+  if (l.c === 'exalted') return l.a;
+  if (l.c === 'divine') return l.a * ui.divRate;
+  if (l.c === 'chaos') return l.a * ui.chaosRate;
+  return null;
+}
+function stats(res) {
+  if (!res) return null;
+  const vals = res.listings.map(toEx).filter((v) => v != null).sort((a, b) => a - b);
+  if (!vals.length) return { total: res.total, min: null, med: null, n: 0 };
+  const mid = vals.length >> 1;
+  const med = vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+  return { total: res.total, min: vals[0], med, n: vals.length };
+}
+function fmt(ex) {
+  if (ex == null) return '-';
+  const u = ui.unit === 'auto' ? (ex >= ui.divRate ? 'divine' : 'exalted') : ui.unit;
+  const n = u === 'divine' ? ex / ui.divRate : u === 'chaos' ? ex / ui.chaosRate : ex;
+  const s = n >= 100 ? Math.round(n).toLocaleString() : n >= 10 ? n.toFixed(0) : n >= 1 ? n.toFixed(1).replace(/\.0$/, '') : n.toFixed(2);
+  return s + ({ exalted: ' 엑', divine: ' 디바인', chaos: ' 카오스' })[u];
+}
+
+// ---------- 정규식 ----------
+function geRegex(min) { // min 이상 숫자 (촉매 품질로 최대치를 넘는 경우도 포함)
+  if (min <= 1) return '\\d+';
+  if (min < 10) return `([${min}-9]|\\d\\d)`;
+  const t = Math.floor(min / 10), o = min % 10;
+  const parts = [o === 0 ? `${t}\\d` : `${t}[${o}-9]`];
+  if (t < 9) parts.push(t + 1 === 9 ? '9\\d' : `[${t + 1}-9]\\d`);
+  parts.push('\\d{3}');
+  return `(${parts.join('|')})`;
+}
+function regexFor(mod, band) {
+  const lines = mod.text.split('\n');
+  const idx = lines.length > 1 ? 1 : 0; // 2줄 옵션은 더 구분되는 둘째 줄로
+  const v = band.values[idx];
+  let line = lines[idx].replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+  line = line.replace(/\{\d\}/, v == null ? '' : geRegex(v));
+  return `"${line}"`;
+}
+
+// ---------- 렌더 ----------
+function bandCell(mod, band) {
+  const res = data.results[`${mod.key}@${band.label}`];
+  const need = mod.text.includes('{') ? band.values.filter((v) => v != null).map((v) => v + '+').join(' / ') : '';
+  if (!res) return `<td><div class="cell"><div class="need">${band.label} ${need}</div><div class="pending">수집 대기</div></div></td>`;
+  const s = stats(res);
+  const hot = s.med != null && s.med >= ui.hot;
+  const url = `${data.tradeOrigin}/trade2/search/poe2/${encodeURIComponent(data.league)}/${res.queryId}`;
+  return `<td><div class="cell${hot ? ' hot' : ''}">
+    <div class="need">${band.label} ${need}</div>
+    <div class="med">${s.n ? fmt(s.med) : '매물 없음'}</div>
+    <div class="meta">${s.n ? `최저 ${fmt(s.min)} · ` : ''}매물 ${res.total >= 10000 ? '1만+' : res.total.toLocaleString()}</div>
+    <div class="acts"><a href="${url}" target="_blank" rel="noopener">거래소</a><button data-rx="${encodeURIComponent(regexFor(mod, band))}">정규식</button></div>
+  </div></td>`;
+}
+function topValue(mod) {
+  const b = mod.bands[mod.bands.length - 1];
+  const s = stats(data.results[`${mod.key}@${b.label}`]);
+  return s?.med ?? -1;
+}
+function rangeText(mod) {
+  return mod.filters.map((f) => (f.min == null ? '' : f.min === f.max ? `${f.min}` : `${f.min}–${f.max}`)).filter(Boolean).join(' / ');
+}
+function render() {
+  if (!data) return;
+  // 상태
+  const done = Object.keys(data.results).length;
+  const pct = Math.min(100, Math.round((done / data.jobCount) * 100));
+  const paused = data.pausedUntil > Date.now();
+  const last = data.lastRunAt ? new Date(data.lastRunAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '없음';
+  $('#status').innerHTML = `
+    <span>리그 <b>${data.league}</b></span>
+    <span>마지막 수집 <b>${last}</b></span>
+    <span>수집 <b>${done}/${data.jobCount}</b> (${data.cycle}바퀴째)</span>
+    <span class="bar"><i style="width:${pct}%"></i></span>
+    <span class="pill ${source === 'snapshot' ? 'wait' : paused ? 'wait' : data.lastError ? 'err' : 'ok'}">${
+      source === 'snapshot' ? '저장된 스냅샷' : paused ? '거래소 한도 대기 중' : data.lastError ? '최근 오류: ' + data.lastError.message : '5분마다 자동 수집'}</span>`;
+
+  // 분류 버튼
+  const groups = { all: '전체', ...data.groups };
+  $('#groupSeg').innerHTML = Object.entries(groups).map(([k, v]) => `<button data-g="${k}" class="${ui.group === k ? 'on' : ''}">${v}</button>`).join('');
+
+  // 머리줄
+  $('#thead').innerHTML = `<th>분류</th><th class="sort" data-sort="name">옵션 ${ui.sort === 'name' ? '▾' : ''}</th><th>범위</th>
+    <th class="sort" data-sort="top" colspan="3">가격대별 중앙값 (최소 · 중간 · 최대) ${ui.sort === 'top' ? '▾ 최대 높은순' : ''}</th>`;
+
+  const q = ui.q.trim();
+  let mods = data.mods.filter((m) => (ui.group === 'all' || m.group === ui.group) && (!q || m.text.replace(/\{\d\}/g, '').includes(q)));
+  if (ui.hotOnly) mods = mods.filter((m) => m.bands.some((b) => (stats(data.results[`${m.key}@${b.label}`])?.med ?? -1) >= ui.hot));
+  mods.sort(ui.sort === 'name' ? (a, b) => a.text.localeCompare(b.text, 'ko') : (a, b) => topValue(b) - topValue(a));
+
+  $('#tbody').innerHTML = mods.length ? mods.map((m) => {
+    const cells = m.bands.map((b) => bandCell(m, b));
+    while (cells.length < 3) cells.unshift('<td></td>');
+    return `<tr><td class="grp ${m.group}">${data.groups[m.group]}</td>
+      <td class="mod">${m.text.replace(/\{\d\}/g, '#')}</td>
+      <td class="range">${rangeText(m)}</td>${cells.join('')}</tr>`;
+  }).join('') : '<tr><td colspan="6" class="empty">조건에 맞는 옵션이 없어요.</td></tr>';
+}
+
+// ---------- 데이터 ----------
+async function load() {
+  try {
+    const r = await fetch('/market-data', { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json(); source = 'live';
+  } catch {
+    try {
+      const r = await fetch('data/snapshot.json', { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      data = await r.json(); source = 'snapshot';
+    } catch {
+      $('#status').innerHTML = '<span class="pill err">시세 데이터를 불러오지 못했어요</span>';
+      $('#tbody').innerHTML = '<tr><td class="empty">아직 수집된 데이터가 없어요. 배포 후 5분 정도 기다려 주세요.</td></tr>';
+      return;
+    }
+  }
+  render();
+}
+
+// ---------- 이벤트 ----------
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1400); }
+for (const k of ['divRate', 'chaosRate', 'hot']) {
+  const el = $('#' + k); el.value = ui[k];
+  el.addEventListener('input', () => { const v = Number(el.value); if (v > 0 || k === 'hot') { ui[k] = v; SAVE(k, v); render(); } });
+}
+$('#unit').value = ui.unit;
+$('#unit').addEventListener('change', (e) => { ui.unit = e.target.value; SAVE('unit', ui.unit); render(); });
+$('#hotOnly').checked = ui.hotOnly;
+$('#hotOnly').addEventListener('change', (e) => { ui.hotOnly = e.target.checked; SAVE('hotOnly', ui.hotOnly); render(); });
+$('#q').addEventListener('input', (e) => { ui.q = e.target.value; render(); });
+document.addEventListener('click', async (e) => {
+  const g = e.target.closest('[data-g]'); if (g) { ui.group = g.dataset.g; SAVE('group', ui.group); render(); return; }
+  const s = e.target.closest('[data-sort]'); if (s) { ui.sort = s.dataset.sort; SAVE('sort', ui.sort); render(); return; }
+  const rx = e.target.closest('[data-rx]');
+  if (rx) {
+    const text = decodeURIComponent(rx.dataset.rx);
+    try { await navigator.clipboard.writeText(text); toast('복사됨: ' + text); } catch { prompt('정규식', text); }
+  }
+});
+
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>

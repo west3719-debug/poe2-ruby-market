@@ -1,0 +1,13 @@
+{
+  "name": "poe2-ruby-market",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PoE2 루비 옵션별 즉시구매 시세 조회 (카카오 거래소)",
+  "scripts": {
+    "collect": "node scripts/collect-local.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  }
+}
