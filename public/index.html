@@ -40,6 +40,9 @@
   th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; cursor: default; }
   th.sort { cursor: pointer; }
   th.sort:hover { color: var(--text); }
+  th .sb { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 5px; padding: 1px 6px; margin-left: 4px; font: inherit; font-size: 11px; cursor: pointer; }
+  th .sb:hover { color: var(--text); }
+  th .sb.on { background: var(--ruby-soft); border-color: var(--ruby); color: var(--text); }
   td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   tr:hover td { background: rgba(255,255,255,.02); }
   .grp { font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -124,7 +127,8 @@ const ui = {
   unit: ['exalted', 'chaos', 'divine'].includes(LS('unit', '')) ? LS('unit', '') : 'exalted',
   divRate: LS('divRate', 530), chaosRate: LS('chaosRate', 72),
   hotEx: LS('hotEx', LS('hot', 30)), // 기준 금액은 엑잘로 저장하고 선택한 화폐로 바꿔서 보여줌
-  hotOnly: LS('hotOnly', false), sort: LS('sort', 'top'),
+  hotOnly: LS('hotOnly', false),
+  sortKey: LS('sortKey', 'price'), sortDir: LS('sortDir', 'desc'), sortBand: LS('sortBand', '최대'), // 가격·매물·이름 / 높은순·낮은순 / 기준 가격대
 };
 let data = null, source = '';
 const rate = (u) => (u === 'divine' ? ui.divRate : u === 'chaos' ? ui.chaosRate : 1);
@@ -274,8 +278,14 @@ function render() {
   $('#groupSeg').innerHTML = Object.entries(groups).map(([k, v]) => `<button data-g="${k}" class="${ui.group === k ? 'on' : ''}">${v}</button>`).join('');
 
   // 머리줄
-  $('#thead').innerHTML = `<th>분류</th><th class="sort" data-sort="name">옵션 ${ui.sort === 'name' ? '▾' : ''}</th><th>범위</th>
-    <th class="sort" data-sort="top" colspan="3">가격대별 중앙값 (최소 · 중간 · 최대) ${ui.sort === 'top' ? '▾ 최대 높은순' : ''}</th>`;
+  const arrow = ui.sortDir === 'desc' ? '▼' : '▲';
+  const sb = (band, key, label) => {
+    const on = ui.sortKey === key && ui.sortBand === band;
+    return `<button class="sb${on ? ' on' : ''}" data-sb="${band}" data-sk="${key}" title="${band} 가격대 ${label}으로 정렬">${label}${on ? ' ' + arrow : ''}</button>`;
+  };
+  $('#thead').innerHTML = `<th>분류</th>
+    <th class="sort" data-sk="name" title="이름순 정렬">옵션${ui.sortKey === 'name' ? ' ' + (ui.sortDir === 'asc' ? '▲' : '▼') : ''}</th><th>범위</th>
+    ${BAND_COLS.map((b) => `<th>${b}${sb(b, 'price', '가격')}${sb(b, 'count', '매물')}</th>`).join('')}`;
 
   // 화폐 단위 버튼 / 기준 입력칸
   document.querySelectorAll('[data-unit]').forEach((b) => b.classList.toggle('on', b.dataset.unit === ui.unit));
@@ -285,8 +295,11 @@ function render() {
 
   const mods = visibleMods(ui.hotOnly);
   $('#tbody').innerHTML = mods.length ? mods.map((m) => {
-    const cells = m.bands.map((b) => bandCell(m, b));
-    while (cells.length < 3) cells.unshift('<td></td>');
+    // 가격대를 최소 · 중간 · 최대 열에 맞춰 배치 (고정 옵션 '보유'는 최대 열)
+    const cells = BAND_COLS.map((col) => {
+      const b = m.bands.find((x) => colOf(x.label) === col);
+      return b ? bandCell(m, b) : '<td></td>';
+    });
     return `<tr><td class="grp ${m.group}">${data.groups[m.group]}</td>
       <td class="mod">${m.text.replace(/\{\d\}/g, '#')}</td>
       <td class="range">${rangeText(m)}</td>${cells.join('')}</tr>`;
@@ -300,7 +313,30 @@ function visibleMods(onlyHot) {
   const q = ui.q.trim();
   let mods = data.mods.filter((m) => (ui.group === 'all' || m.group === ui.group) && (!q || m.text.replace(/\{\d\}/g, '').includes(q)));
   if (onlyHot) mods = mods.filter((m) => m.bands.some((b) => hotOk(statOf(m, b))));
-  return mods.sort(ui.sort === 'name' ? (a, b) => a.text.localeCompare(b.text, 'ko') : (a, b) => topValue(b) - topValue(a));
+  if (ui.sortKey === 'name') {
+    const d = ui.sortDir === 'asc' ? 1 : -1;
+    return mods.sort((a, b) => d * a.text.localeCompare(b.text, 'ko'));
+  }
+  // 값이 없는(수집 대기·매물 없음) 옵션은 정렬 방향과 상관없이 맨 아래
+  const d = ui.sortDir === 'desc' ? -1 : 1;
+  return mods
+    .map((m) => ({ m, v: sortValue(m) }))
+    .sort((a, b) => (a.v == null) - (b.v == null) || (a.v == null ? 0 : d * (a.v - b.v)))
+    .map((x) => x.m);
+}
+const BAND_COLS = ['최소', '중간', '최대'];
+const colOf = (label) => (label === '보유' ? '최대' : label);
+function sortBandOf(m) {
+  // 고른 가격대가 없는 옵션(고정 수치 등)은 가장 가까운 가격대로
+  return m.bands.find((b) => colOf(b.label) === ui.sortBand)
+    || (ui.sortBand === '최소' ? m.bands[0] : m.bands[m.bands.length - 1]);
+}
+function sortValue(m) {
+  const b = sortBandOf(m);
+  const res = data.results[`${m.key}@${b.label}`];
+  if (!res) return null;
+  if (ui.sortKey === 'count') return res.total;
+  return stats(res).med;
 }
 
 function renderRxPanel() {
@@ -359,7 +395,14 @@ document.addEventListener('click', async (e) => {
     if (!p.hidden && data) renderRxPanel();
     return;
   }
-  const s = e.target.closest('[data-sort]'); if (s) { ui.sort = s.dataset.sort; SAVE('sort', ui.sort); render(); return; }
+  const s = e.target.closest('[data-sk]');
+  if (s) {
+    const key = s.dataset.sk, band = s.dataset.sb || ui.sortBand;
+    if (ui.sortKey === key && (key === 'name' || ui.sortBand === band)) ui.sortDir = ui.sortDir === 'desc' ? 'asc' : 'desc';
+    else { ui.sortKey = key; ui.sortBand = band; ui.sortDir = key === 'name' ? 'asc' : 'desc'; }
+    SAVE('sortKey', ui.sortKey); SAVE('sortDir', ui.sortDir); SAVE('sortBand', ui.sortBand);
+    render(); return;
+  }
   const rx = e.target.closest('[data-rx]');
   if (rx) {
     const text = decodeURIComponent(rx.dataset.rx);
