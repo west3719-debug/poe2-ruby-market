@@ -277,6 +277,7 @@ function render() {
 
   // 분류 버튼
   const groups = { all: '전체', ...data.groups };
+  if (!groups[ui.group]) ui.group = 'all'; // 없어진 분류가 저장돼 있으면 전체로
   $('#groupSeg').innerHTML = Object.entries(groups).map(([k, v]) => `<button data-g="${k}" class="${ui.group === k ? 'on' : ''}">${v}</button>`).join('');
 
   // 머리줄
