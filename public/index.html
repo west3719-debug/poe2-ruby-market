@@ -106,7 +106,22 @@
   .rxpanel code { flex: 1; display: block; background: #0d0b0e; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 12px; word-break: break-all; white-space: pre-wrap; }
   .rxpanel .len { color: var(--muted); font-size: 11px; white-space: nowrap; }
   .rxpanel ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; columns: 2; }
-  .mobile-only { display: none; }
+  label.f.mobile-only { display: none; }
+  .rxcols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .rxpanel details { margin-top: 6px; }
+  .aprow { display: flex; gap: 10px; align-items: stretch; }
+  #apText { flex: 1; min-height: 110px; background: #0d0b0e; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 13px; resize: vertical; }
+  .apbtns { display: flex; flex-direction: column; gap: 6px; }
+  #apResult { margin-top: 12px; }
+  .verdict { display: flex; gap: 10px; align-items: baseline; padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; background: var(--line); }
+  .verdict b { font-size: 18px; }
+  .verdict.sell { background: rgba(111,207,143,.14); } .verdict.sell b { color: var(--good); }
+  .verdict.refine { background: rgba(227,163,75,.14); } .verdict.refine b { color: var(--warn); }
+  .verdict.trash b { color: var(--muted); }
+  .aptable td { padding: 6px 8px; }
+  .aptable td.num.hotv { color: #ff8a98; font-weight: 600; }
+  a.btn { display: inline-block; text-decoration: none; }
+  @media (max-width: 760px) { .rxcols { grid-template-columns: 1fr; } .aprow { flex-direction: column; } .apbtns { flex-direction: row; } }
   @media (max-width: 760px) { .rxpanel { margin: 0 12px; } .rxpanel ul { columns: 1; } .rates { margin-left: 0; } }
   /* ---------- 폰: 표 대신 카드 ---------- */
   @media (max-width: 760px) {
@@ -121,19 +136,19 @@
     .controls label.f { font-size: 13px; }
     #q { width: 100%; }
     label.f:has(#q) { flex: 1 1 100%; }
-    .mobile-only { display: inline-flex; }
+    label.f.mobile-only { display: inline-flex; }
     .rates { font-size: 12px; }
     .rates input { width: 64px; }
     main { padding: 8px 10px 60px; }
     thead { display: none; }
-    table, tbody { display: block; }
-    tbody tr:not(.detail) {
+    main > table, #tbody { display: block; }
+    #tbody tr:not(.detail) {
       display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 4px 8px;
       grid-template-areas: "name name name verdict" "std std std std" "med min count chg" "acts acts acts acts";
       padding: 12px 12px 10px; margin-bottom: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
     }
-    tbody tr.okrow:not(.detail) { border-color: rgba(224,71,91,.45); }
-    tbody td { display: block; padding: 0; border: 0; background: none !important; }
+    #tbody tr.okrow:not(.detail) { border-color: rgba(224,71,91,.45); }
+    #tbody td { display: block; padding: 0; border: 0; background: none !important; }
     td.rank, td.grp { display: none; }
     td.c-name { grid-area: name; font-weight: 600; font-size: 15px; white-space: normal; }
     td.c-name .small { font-weight: 400; font-size: 12px; margin-top: 2px; }
@@ -142,7 +157,7 @@
     td.c-std { grid-area: std; font-size: 13px; }
     td.c-med { grid-area: med; } td.c-min { grid-area: min; } td.c-count { grid-area: count; } td.c-chg { grid-area: chg; }
     td.num { text-align: left; font-size: 14px; }
-    td.num::before { content: attr(data-l); display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+    #tbody td.num::before { content: attr(data-l); display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
     td.num.med { font-size: 17px; }
     td.c-acts { grid-area: acts; padding-top: 6px; border-top: 1px solid var(--line); margin-top: 2px; }
     td.c-acts .linkbtn { font-size: 13px; margin-right: 14px; }
@@ -180,7 +195,16 @@
     <option value="min:desc">최저가 높은순</option><option value="count:desc">매물 많은순</option><option value="count:asc">매물 적은순</option>
     <option value="chg:desc">24시간 오른순</option><option value="chg:asc">24시간 내린순</option><option value="name:asc">이름순</option>
   </select></label>
-  <button class="btn" id="rxAll">통합 정규식 만들기</button>
+  <button class="btn" id="apBtn">루비 감정</button>
+  <button class="btn ghost" id="rxAll">보관함 정규식</button>
+</div>
+<div class="rxpanel" id="apPanel" hidden>
+  <h3>루비 감정 · 팔까, 제련할까?</h3>
+  <div class="aprow">
+    <textarea id="apText" placeholder="게임에서 루비에 마우스를 올리고 Ctrl+C → 여기에 Ctrl+V"></textarea>
+    <div class="apbtns"><button class="btn ghost" id="apPaste">클립보드에서 붙여넣기</button><button class="btn ghost" id="apClear">지우기</button></div>
+  </div>
+  <div id="apResult"></div>
 </div>
 <div class="rxpanel" id="rxPanel" hidden></div>
 
@@ -303,12 +327,7 @@ function regexFor(mod, band) { return quote(rxPart(mod, band)); }
 
 // 기준 이상인 옵션들을 하나로 묶은 정규식 (보관함 검색창 250자 제한 → 넘으면 나눠서)
 const RX_LIMIT = 250;
-function combinedRegex() {
-  const picks = [];
-  for (const m of visibleMods()) {
-    const band = m.bands.find((b) => hotOk(statOf(m, b))); // 기준을 넘는 가장 낮은 수치
-    if (band) picks.push({ mod: m, band, part: rxPart(m, band) });
-  }
+function chunkParts(picks) {
   const chunks = [];
   let cur = [];
   for (const p of picks) {
@@ -318,6 +337,42 @@ function combinedRegex() {
   if (cur.length) chunks.push(cur);
   return chunks.map((c) => ({ items: c, rx: quote(c.map((x) => x.part).join('|')) }));
 }
+// lo~hi 수치만 (예: "어도 (14|15)%") — 숫자 뒤 글자까지 붙여서 15가 150에 걸리지 않게
+function rangePart(mod, lo, hi) {
+  const k = keyFor(mod);
+  if (k.phIdx == null) return null;
+  const line = mod.text.split('\n')[0];
+  const after = line.slice(line.indexOf('{0}') + 3, line.indexOf('{0}') + 4);
+  const nums = [];
+  for (let v = lo; v <= hi; v++) nums.push(v);
+  return (k.anchor ? '^' : '') + esc(k.tail) + (nums.length === 1 ? nums[0] : `(${nums.join('|')})`) + esc(after);
+}
+const goodOf = (f) => (f.max > f.min ? Math.ceil(f.min + (f.max - f.min) / 2) : f.min);
+// 바로 팔 것: 기준 수치 이상
+function sellPicks() {
+  return visibleMods().map((m) => { const b = startBand(m); return { mod: m, label: m.text.replace('{0}', unitLabel(b.values[0], m) + '+'), part: rxPart(m, b) }; });
+}
+// 제련 후보: (1) 값나가는 옵션인데 수치가 기준 수치에 살짝 못 미침(범위 절반 ~ 기준 수치 직전)
+//            (2) 시세가 기준 이상인 빌드 조합의 옵션이 좋은 수치로 하나 붙음 (같은 빌드 옵션을 더 붙이면 값이 오름)
+function refinePicks() {
+  const out = new Map();
+  for (const m of visibleMods()) {
+    const sb = startBand(m), f = m.filters[0];
+    if (!sb || sb.values[0] == null) continue;
+    const lo = goodOf(f), hi = sb.values[0] - 1;
+    if (lo <= hi) out.set(m.key, { mod: m, label: m.text.replace('{0}', `${lo}~${unitLabel(hi, m)}`), part: rangePart(m, lo, hi) });
+  }
+  for (const b of data.bundles) {
+    if (!hotOk(stats(data.results[`combo:${b.key}@2`]))) continue;
+    for (const x of b.members) {
+      const m = data.mods.find((y) => y.key === x.modKey);
+      if (!m || hotOk(statOf(m, m.bands[0]))) continue; // 최소 수치부터 이미 팔 것이면 제외
+      out.set(m.key, { mod: m, label: m.text.replace('{0}', unitLabel(x.good, m) + '+') + ` (${b.name})`, part: rxPart(m, { values: [x.good] }) });
+    }
+  }
+  return [...out.values()].filter((p) => p.part);
+}
+function combinedRegex() { return chunkParts(sellPicks()); }
 
 // ---------- 공통 ----------
 const isCombo = () => ui.group === 'combo';
@@ -467,18 +522,110 @@ function render() {
     : `<tr><td colspan="10" class="empty">${ui.hotOnly ? `기준(${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]}) 이상인 항목이 아직 없어요.` : '조건에 맞는 항목이 없어요.'}</td></tr>`;
 
   if (!$('#rxPanel').hidden) renderRxPanel();
+  if (!$('#apPanel').hidden) renderAppraise();
 }
 
-function renderRxPanel() {
-  const chunks = combinedRegex();
+function rxBlock(title, hint, chunks) {
   const total = chunks.reduce((n, c) => n + c.items.length, 0);
-  const cond = `기준 ${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]} 이상`;
-  $('#rxPanel').innerHTML = !total
-    ? `<h3>통합 정규식</h3><div class="hint">${cond}인 옵션이 아직 없어요. 기준을 낮추거나 수집이 더 쌓인 뒤에 다시 눌러보세요.</div>`
-    : `<h3>통합 정규식 · 옵션 ${total}개</h3>
-      <div class="hint">${cond} · 각 옵션의 기준 수치 이상을 찾아요. 보관함 검색창은 ${RX_LIMIT}자까지라 넘으면 나눠서 보여줘요.</div>
-      ${chunks.map((c, i) => `<div class="chunk"><code>${c.rx.replace(/</g, '&lt;')}</code>
-        <div><button class="btn ghost" data-rx="${encodeURIComponent(c.rx)}">${chunks.length > 1 ? `${i + 1}번 복사` : '복사'}</button><div class="len">${c.rx.length}자</div></div></div>`).join('')}`;
+  if (!total) return `<h3>${title}</h3><div class="hint">해당하는 옵션이 아직 없어요.</div>`;
+  return `<h3>${title} · 옵션 ${total}개</h3><div class="hint">${hint}</div>
+    ${chunks.map((c, i) => `<div class="chunk"><code>${c.rx.replace(/</g, '&lt;')}</code>
+      <div><button class="btn ghost" data-rx="${encodeURIComponent(c.rx)}">${chunks.length > 1 ? `${i + 1}번 복사` : '복사'}</button><div class="len">${c.rx.length}자</div></div></div>`).join('')}
+    <details><summary class="small">포함된 옵션 보기</summary><ul>${chunks.flatMap((c) => c.items).map((p) => `<li>${p.label}</li>`).join('')}</ul></details>`;
+}
+function renderRxPanel() {
+  const cond = `기준 ${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]}`;
+  $('#rxPanel').innerHTML = `<div class="rxcols">
+    <div>${rxBlock('① 바로 팔 것', `옵션 하나만으로 ${cond} 이상인 루비를 찾아요.`, chunkParts(sellPicks()))}</div>
+    <div>${rxBlock('② 제련 후보', `값나가는 옵션인데 수치가 조금 모자라거나, ${cond} 이상인 빌드 조합 옵션이 하나 붙은 루비를 찾아요. ①에 걸린 건 먼저 빼고 쓰세요.`, chunkParts(refinePicks()))}</div>
+  </div><div class="hint" style="margin-top:8px">보관함 검색창은 ${RX_LIMIT}자까지라 넘으면 나눠서 보여줘요.</div>`;
+}
+
+// ---------- 루비 감정 ----------
+// 게임에서 Ctrl+C(또는 Ctrl+Alt+C)로 복사한 아이템 글을 읽어서 옵션과 수치를 찾음
+let modMatchers = null;
+function buildMatchers() {
+  modMatchers = data.mods.map((m) => {
+    const t = m.text.split('\n')[0];
+    const src = esc(t).replace('\\{0\\}', '([+-]?\\d+(?:\\.\\d+)?)');
+    return { m, re: new RegExp('^' + src + '$') };
+  });
+}
+function parseItem(text) {
+  if (!modMatchers) buildMatchers();
+  const lines = text.split(/\r?\n/).map((l) => l.trim())
+    .map((l) => l.replace(/\((-?[\d.]+)\s*[-—–~]\s*(-?[\d.]+)\)/g, '')) // Ctrl+Alt+C의 "13(10-20)%" 범위 표시 제거
+    .map((l) => l.replace(/\s*\([^()]*\)\s*$/, '').replace(/\[[^\]|]*\|([^\]]*)\]/g, '$1').trim()) // 끝의 (augmented) 같은 꼬리표, [영문|한글] 표기
+    .filter((l) => l && !l.startsWith('{'));
+  const found = [];
+  for (const l of lines) {
+    for (const { m, re } of modMatchers) {
+      const mm = l.match(re);
+      if (mm) { found.push({ m, v: mm[1] == null ? null : Number(mm[1]) }); break; }
+    }
+  }
+  const isRuby = /루비|Ruby/.test(text);
+  const corrupted = lines.some((l) => l === '타락' || l === 'Corrupted');
+  return { found, isRuby, corrupted };
+}
+// 옵션 하나의 예상가: 그 수치 이하에서 가장 높은 수치 지점의 중앙값 (= "그 수치 이상" 루비 시세)
+function modValue(m, v) {
+  let best = null;
+  for (const b of m.bands) {
+    if (b.values[0] == null || v == null || v >= b.values[0]) {
+      const s = statOf(m, b);
+      if (s?.n) best = { band: b, med: s.med, min: s.min, res: data.results[`${m.key}@${b.label}`] };
+    }
+  }
+  return best;
+}
+function similarLink(found) {
+  const query = {
+    query: { status: { option: 'securable' }, type: '루비',
+      stats: [{ type: 'and', filters: found.map((x) => (x.v == null ? { id: x.m.filters[0].id } : { id: x.m.filters[0].id, value: { min: x.v } })) }] },
+    sort: { price: 'asc' },
+  };
+  return `${data.tradeOrigin}/trade2/search/poe2/${encodeURIComponent(data.league)}?q=${encodeURIComponent(JSON.stringify(query))}`;
+}
+function appraise(text) {
+  const { found, isRuby, corrupted } = parseItem(text);
+  if (!text.trim()) return '<div class="hint">게임에서 루비에 마우스를 올리고 <b>Ctrl+C</b> 한 다음, 위 칸에 붙여넣으세요(Ctrl+V).</div>';
+  if (!found.length) return `<div class="hint">${isRuby ? '이 루비에서 시세 대상 옵션(드랍 기본 옵션)을 찾지 못했어요.' : '루비 아이템 글이 아닌 것 같아요. 게임에서 루비에 마우스를 올리고 Ctrl+C로 복사해 주세요.'}</div>`;
+  // 옵션별
+  const rowsHtml = found.map((x) => {
+    const val = modValue(x.m, x.v);
+    const f = x.m.filters[0];
+    const good = x.v != null && x.v >= goodOf(f);
+    const hot = val && val.med >= ui.hotEx;
+    return { x, val, hot, good, html: `<tr><td>${x.m.text.replace('{0}', `<b>${x.v ?? ''}</b>`)}<div class="small">범위 ${rangeText(x.m)}${good ? ' · 좋은 수치' : ''}</div></td>
+      <td class="num ${hot ? 'hotv' : ''}">${val ? fmt(val.med) : '<span class="small">시세 없음</span>'}</td>
+      <td>${val ? `<a class="linkbtn" href="${tradeLink(val.res)}" target="_blank" rel="noopener">거래소</a>` : ''}</td></tr>` };
+  });
+  // 빌드 조합
+  const keys = new Map(found.map((x) => [x.m.key, x.v]));
+  const combos = [];
+  for (const b of data.bundles) {
+    const n = b.members.filter((x) => keys.has(x.modKey) && (keys.get(x.modKey) ?? 0) >= x.good).length;
+    const k = [...b.levels].reverse().find((lv) => n >= lv);
+    if (k) { const s = stats(data.results[`combo:${b.key}@${k}`]); combos.push({ b, k, s, res: data.results[`combo:${b.key}@${k}`] }); }
+  }
+  const best = Math.max(0, ...rowsHtml.map((r) => r.val?.med ?? 0), ...combos.map((c) => c.s?.med ?? 0));
+  const anyGood = rowsHtml.some((r) => r.good && modValue(r.x.m, r.x.m.filters[0].max)?.med >= ui.hotEx)
+    || combos.length > 0
+    || data.bundles.some((b) => hotOk(stats(data.results[`combo:${b.key}@2`])) && b.members.some((x) => keys.has(x.modKey) && (keys.get(x.modKey) ?? 0) >= x.good));
+  const verdictText = best >= ui.hotEx ? ['sell', '판매', `예상 시세 ${fmt(best)} · 추천 등록가 약 ${fmt(best * 0.9)}`]
+    : anyGood && !corrupted ? ['refine', '제련', '지금은 기준 미달이지만 값나가는 옵션이 좋은 수치로 붙어 있어요. 같은 빌드 옵션을 더 붙이면 값이 올라요.']
+    : ['trash', '버림', corrupted ? '기준 미달이고 타락이라 더 손볼 수 없어요.' : '값나가는 옵션이 없어요.'];
+  return `<div class="verdict ${verdictText[0]}"><b>${verdictText[1]}</b><span>${verdictText[2]}</span></div>
+    ${corrupted ? '<div class="small">타락한 루비예요.</div>' : ''}
+    <table class="aptable"><tbody>${rowsHtml.map((r) => r.html).join('')}</tbody></table>
+    ${combos.length ? `<div class="small" style="margin-top:6px">빌드 조합: ${combos.map((c) => `<a class="linkbtn" href="${tradeLink(c.res)}" target="_blank" rel="noopener">${c.b.name} ${c.k}개 이상 · ${c.s?.n ? fmt(c.s.med) : '시세 없음'}</a>`).join(' · ')}</div>` : ''}
+    <div style="margin-top:10px"><a class="btn ghost" href="${similarLink(found)}" target="_blank" rel="noopener">이 루비와 같은 옵션·수치 이상 매물 보기 (거래소)</a></div>
+    <div class="small" style="margin-top:6px">예상 시세는 옵션 하나·조합 기준 시세 중 가장 높은 값이에요. 정확한 등록가는 위 버튼으로 실제 경쟁 매물 최저가를 보고 조금 낮게 정하세요.</div>`;
+}
+function renderAppraise() {
+  const box = $('#apResult');
+  if (box && data) box.innerHTML = appraise($('#apText').value);
 }
 
 // ---------- 데이터 ----------
@@ -521,16 +668,35 @@ $('#sortSel').addEventListener('change', (e) => {
 });
 $('#hotOnly').addEventListener('change', (e) => { ui.hotOnly = e.target.checked; SAVE('hotOnly', ui.hotOnly); render(); });
 $('#q').addEventListener('input', (e) => { ui.q = e.target.value; render(); });
+$('#apText').addEventListener('input', renderAppraise);
+// 감정 칸에 붙여넣으면 이전 내용은 지우고 새 루비로 (매번 지울 필요 없게)
+$('#apText').addEventListener('paste', (e) => {
+  const t = e.clipboardData?.getData('text');
+  if (t) { e.preventDefault(); $('#apText').value = t; renderAppraise(); }
+});
 document.addEventListener('click', async (e) => {
   const g = e.target.closest('[data-g]'); if (g) { ui.group = g.dataset.g; SAVE('group', ui.group); render(); return; }
   const u = e.target.closest('[data-unit]'); if (u) { ui.unit = u.dataset.unit; SAVE('unit', ui.unit); render(); return; }
   if (e.target.closest('#rxAll')) {
     const p = $('#rxPanel');
     p.hidden = !p.hidden;
-    $('#rxAll').textContent = p.hidden ? '통합 정규식 만들기' : '통합 정규식 닫기';
+    $('#rxAll').textContent = p.hidden ? '보관함 정규식' : '정규식 닫기';
     if (!p.hidden && data) renderRxPanel();
     return;
   }
+  if (e.target.closest('#apBtn')) {
+    const p = $('#apPanel');
+    p.hidden = !p.hidden;
+    $('#apBtn').textContent = p.hidden ? '루비 감정' : '감정 닫기';
+    if (!p.hidden) { renderAppraise(); $('#apText').focus(); }
+    return;
+  }
+  if (e.target.closest('#apPaste')) {
+    try { $('#apText').value = await navigator.clipboard.readText(); renderAppraise(); }
+    catch { toast('브라우저가 클립보드 읽기를 막았어요. 칸을 누르고 Ctrl+V 해주세요.'); }
+    return;
+  }
+  if (e.target.closest('#apClear')) { $('#apText').value = ''; renderAppraise(); $('#apText').focus(); return; }
   const s = e.target.closest('[data-sk]');
   if (s) {
     const key = s.dataset.sk;
