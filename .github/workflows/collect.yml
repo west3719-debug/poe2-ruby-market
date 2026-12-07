@@ -1,0 +1,47 @@
+name: 루비 시세 수집
+
+on:
+  schedule:
+    - cron: '7 * * * *' # 1시간마다 (GitHub 사정에 따라 몇 분~수십 분 늦을 수 있음)
+  workflow_dispatch: # Actions 탭에서 수동 실행
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 이전 수집 상태 가져오기
+        run: |
+          mkdir -p data-out
+          if git fetch --depth=1 origin data 2>/dev/null; then
+            git show origin/data:state.json > data-out/state.json || rm -f data-out/state.json
+          fi
+
+      - name: 수집
+        env:
+          SEARCH_GAP_MS: '10500' # 검색 한도 5분 30회에 맞춘 간격
+          JOBS_PER_RUN: '84'
+          MAX_MINUTES: '25'
+        run: node scripts/collect-gh.mjs data-out
+
+      - name: data 브랜치에 저장
+        run: |
+          mkdir pub && cp data-out/state.json data-out/market-data.json pub/
+          cd pub
+          git init -q -b data
+          git add -A
+          git -c user.name="ruby-collector" -c user.email="ruby-collector@users.noreply.github.com" commit -qm "시세 $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data

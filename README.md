@@ -7,7 +7,10 @@
 - 수치별 가격 곡선: 옵션마다 최소~최대 사이 최대 6개 수치 지점 (270건)
 - 빌드 조합 14개: 같은 빌드 옵션이 좋은 수치로 2개·3개 이상 붙은 루비 (28건, `lib/mods.mjs`의 BUNDLES)
 - 24시간 변화: 수집할 때마다 중앙값·매물 수를 36시간 동안 기록
-- 5분마다 7건씩 수집 → 298건 한 바퀴에 약 3시간 30분
+- GitHub Actions가 1시간마다 84건씩 수집 → 298건 한 바퀴에 약 3시간 30분
+  - 결과는 이 저장소의 `data` 브랜치(`market-data.json`)에 저장되고, 페이지가 그걸 읽어요
+  - 넷리파이는 페이지만 보여줘서 무료 크레딧(월 300)을 거의 안 써요. main에 올릴 때마다 배포 1번에 15크레딧이 드니 수정은 모아서 올리세요
+  - 수동 실행: GitHub 저장소 → Actions → "루비 시세 수집" → Run workflow
   (거래소 검색 한도가 6시간에 600회라서 이보다 빠르게는 못 돌려요)
 - 최대 수치 가격대부터 먼저 수집해요.
 
@@ -15,10 +18,10 @@
 
 ```
 public/index.html              페이지 (화폐 시세·강조 기준은 브라우저에 저장)
-netlify/functions/collect.mjs  5분마다 실행되는 수집 함수 → Netlify Blobs에 저장
 netlify/functions/market-data.mjs  /market-data 로 시세 데이터 제공
 lib/mods.mjs                   루비 옵션 목록 + 거래소 stat ID + 가격대 규칙
 lib/collector.mjs              거래소 검색/매물 조회/한도 처리
+scripts/collect-gh.mjs         GitHub Actions 수집 스크립트 (.github/workflows/collect.yml)
 scripts/collect-local.mjs      (선택) 내 PC에서 한 바퀴 수집 → public/data/snapshot.json
 ```
 
