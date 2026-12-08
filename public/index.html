@@ -108,6 +108,8 @@
   .rxpanel ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; columns: 2; }
   label.f.mobile-only { display: none; }
   .jewelseg button { font-weight: 600; }
+  .hotrx { margin: 4px 0 12px; padding: 10px 12px; border: 1px solid rgba(224,71,91,.45); border-radius: 10px; background: var(--ruby-soft); }
+  .hotrx .chunk { margin-top: 6px; }
   .rxcols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   .rxpanel details { margin-top: 6px; }
   .aprow { display: flex; gap: 10px; align-items: stretch; }
@@ -211,6 +213,7 @@
 <div class="rxpanel" id="rxPanel" hidden></div>
 
 <main>
+  <div class="hotrx" id="hotRx" hidden></div>
   <p class="tip" id="tip"></p>
   <table>
     <thead><tr id="thead"></tr></thead>
@@ -555,6 +558,7 @@ function render() {
   $('#tbody').innerHTML = list.length ? list.map(rowHtml).join('')
     : `<tr><td colspan="10" class="empty">${ui.hotOnly ? `기준(${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]}) 이상인 항목이 아직 없어요.` : '조건에 맞는 항목이 없어요.'}</td></tr>`;
 
+  renderHotRx();
   if (!$('#rxPanel').hidden) renderRxPanel();
   if (!$('#apPanel').hidden) renderAppraise();
 }
@@ -566,6 +570,19 @@ function rxBlock(title, hint, chunks) {
     ${chunks.map((c, i) => `<div class="chunk"><code>${c.rx.replace(/</g, '&lt;')}</code>
       <div><button class="btn ghost" data-rx="${encodeURIComponent(c.rx)}">${chunks.length > 1 ? `${i + 1}번 복사` : '복사'}</button><div class="len">${c.rx.length}자</div></div></div>`).join('')}
     <details><summary class="small">포함된 옵션 보기</summary><ul>${chunks.flatMap((c) => c.items).map((p) => `<li>${p.label}</li>`).join('')}</ul></details>`;
+}
+// "기준 이상만 보기"를 켜면 표 위에 지금 보이는 옵션들의 정규식을 한 줄로
+function renderHotRx() {
+  const box = $('#hotRx');
+  if (!ui.hotOnly || isCombo()) { box.hidden = true; return; }
+  const chunks = chunkParts(sellPicks());
+  const n = chunks.reduce((a, c) => a + c.items.length, 0);
+  box.hidden = false;
+  box.innerHTML = !n
+    ? `<span class="small">기준 이상인 옵션이 없어서 정규식이 없어요.</span>`
+    : `<div class="small">기준 이상 ${JN()} 옵션 ${n}개 정규식 · 보관함 검색창에 붙여넣기${chunks.length > 1 ? ` · 250자 제한 때문에 ${chunks.length}줄로 나눴어요` : ''}</div>
+      ${chunks.map((c, i) => `<div class="chunk"><code>${c.rx.replace(/</g, '&lt;')}</code>
+        <div><button class="btn" data-rx="${encodeURIComponent(c.rx)}">${chunks.length > 1 ? `${i + 1}줄 복사` : '복사'}</button><div class="len">${c.rx.length}자</div></div></div>`).join('')}`;
 }
 function renderRxPanel() {
   const cond = `기준 ${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]}`;
