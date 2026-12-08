@@ -1,9 +1,8 @@
 [build]
   publish = "public"
   command = "npm install"
-  # 페이지(public)·함수가 안 바뀐 커밋(수집 스크립트, 워크플로, README 등)은 배포를 건너뜀
-  # → 넷리파이 배포 1번에 15크레딧이 드니 꼭 필요할 때만 배포
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- public/ netlify/ netlify.toml package.json"
+  # 사이트는 GitHub Pages로 옮김 → 넷리파이는 더 이상 배포하지 않음 (크레딧 0)
+  ignore = "exit 0"
 
 [functions]
   node_bundler = "esbuild"

@@ -26,7 +26,11 @@ scripts/collect-gh.mjs         GitHub Actions 수집 스크립트 (.github/workf
 scripts/collect-local.mjs      (선택) 내 PC에서 한 바퀴 수집 → public/data/snapshot.json
 ```
 
-## 배포 (Netlify CLI, 가장 간단)
+## 사이트 주소
+
+https://west3719-debug.github.io/poe2-ruby-market/ (GitHub Pages, `public/`이 main에 올라가면 자동 배포)
+
+## (예전) 넷리파이 배포
 
 1. Node.js 18 이상 설치
 2. 이 폴더에서:
