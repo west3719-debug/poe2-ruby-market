@@ -33,7 +33,7 @@ jobs:
       - name: 수집
         env:
           SEARCH_GAP_MS: '10500' # 검색 한도 5분 30회에 맞춘 간격
-          JOBS_PER_RUN: '84'
+          JOBS_PER_RUN: '95'
           MAX_MINUTES: '25'
         run: node scripts/collect-gh.mjs data-out
 

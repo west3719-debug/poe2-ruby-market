@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>POE2 루비 옵션 시세</title>
+<title>POE2 주얼 옵션 시세</title>
 <style>
   :root {
     --bg: #121013; --panel: #1b181c; --line: #2e2a30; --text: #e9e3dc; --muted: #9a9198;
@@ -107,6 +107,7 @@
   .rxpanel .len { color: var(--muted); font-size: 11px; white-space: nowrap; }
   .rxpanel ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; columns: 2; }
   label.f.mobile-only { display: none; }
+  .jewelseg button { font-weight: 600; }
   .rxcols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   .rxpanel details { margin-top: 6px; }
   .aprow { display: flex; gap: 10px; align-items: stretch; }
@@ -177,12 +178,13 @@
 </head>
 <body>
 <header>
-  <h1><span>◆</span> POE2 루비 옵션 시세 · 즉시구매</h1>
+  <h1><span>◆</span> POE2 주얼 옵션 시세 · 즉시구매</h1>
   <div class="sub">카카오 거래소 즉시구매 매물 기준 · 옵션 하나만 조건으로 걸었을 때 최저가 10개 매물의 중앙값</div>
   <div class="status" id="status">불러오는 중…</div>
 </header>
 
 <div class="controls">
+  <div class="seg jewelseg" id="jewelSeg"></div>
   <div class="seg" id="groupSeg"></div>
   <label class="f">검색 <input type="text" id="q" placeholder="옵션 이름"></label>
   <label class="f">가격 기준 <span class="seg" id="unitSeg">
@@ -195,13 +197,13 @@
     <option value="min:desc">최저가 높은순</option><option value="count:desc">매물 많은순</option><option value="count:asc">매물 적은순</option>
     <option value="chg:desc">24시간 오른순</option><option value="chg:asc">24시간 내린순</option><option value="name:asc">이름순</option>
   </select></label>
-  <button class="btn" id="apBtn">루비 감정</button>
+  <button class="btn" id="apBtn">주얼 감정</button>
   <button class="btn ghost" id="rxAll">보관함 정규식</button>
 </div>
 <div class="rxpanel" id="apPanel" hidden>
-  <h3>루비 감정 · 팔까, 제련할까?</h3>
+  <h3>주얼 감정 · 팔까, 제련할까?</h3>
   <div class="aprow">
-    <textarea id="apText" placeholder="게임에서 루비에 마우스를 올리고 Ctrl+C → 여기에 Ctrl+V"></textarea>
+    <textarea id="apText" placeholder="게임에서 루비·사파이어·에메랄드에 마우스를 올리고 Ctrl+C → 여기에 Ctrl+V"></textarea>
     <div class="apbtns"><button class="btn ghost" id="apPaste">클립보드에서 붙여넣기</button><button class="btn ghost" id="apClear">지우기</button></div>
   </div>
   <div id="apResult"></div>
@@ -214,7 +216,7 @@
     <thead><tr id="thead"></tr></thead>
     <tbody id="tbody"><tr><td class="empty">시세 데이터를 불러오는 중…</td></tr></tbody>
   </table>
-  <p class="note">· 가격은 그 옵션이 <b>기준 수치 이상</b> 붙은 루비의 즉시구매 최저가 10개 중앙값이에요. 옵션 하나만 조건으로 검색해서, 다른 좋은 옵션이 같이 붙은 루비 가격도 섞여 있어요.<br>
+  <p class="note">· 가격은 그 옵션이 <b>기준 수치 이상</b> 붙은 주얼의 즉시구매 최저가 10개 중앙값이에요. 옵션 하나만 조건으로 검색해서, 다른 좋은 옵션이 같이 붙은 주얼 가격도 섞여 있어요.<br>
   · <b>기준 수치</b>는 가격이 기준 금액을 처음 넘는 수치예요. 기준을 넘는 수치가 없으면 최대 수치 시세를 보여줘요. "수치별"을 누르면 수치마다 가격을 볼 수 있어요.<br>
   · <b>24시간</b>은 하루 전과 비교한 중앙값 변화예요. 화폐 환산값은 직접 맞춰주세요(이 브라우저에 저장돼요).</p>
 </main>
@@ -233,12 +235,19 @@ const ui = {
   divRate: 530, chaosRate: 72, // 수집 데이터의 자동 환산값으로 덮어씀
   hotEx: LS('hotEx', LS('hot', 30)), // 기준 금액은 엑잘로 저장하고 선택한 화폐로 바꿔서 보여줌
   hotOnly: LS('hotOnly', false),
+  jewel: ['ruby', 'sapphire', 'emerald'].includes(LS('jewel', '')) ? LS('jewel', '') : 'ruby',
   // 정렬: med(중앙값) · min(최저가) · count(매물) · chg(24시간) · name(옵션)
   sortKey: ['med', 'min', 'count', 'chg', 'name'].includes(LS('sortKey2', '')) ? LS('sortKey2', '') : 'med',
   open: new Set(), // "수치별" 펼친 옵션
   sortDir: LS('sortDir', 'desc'),
 };
 let data = null, source = '';
+const JN = () => data?.jewels?.[ui.jewel]?.name || '루비';
+// 선택한 주얼의 옵션·조합만 보이게 (data.allMods / allBundles 는 전체)
+function applyJewel() {
+  data.mods = data.allMods.filter((m) => (m.jewel || 'ruby') === ui.jewel);
+  data.bundles = data.allBundles.filter((b) => (b.jewel || 'ruby') === ui.jewel);
+}
 const rate = (u) => (u === 'divine' ? ui.divRate : u === 'chaos' ? ui.chaosRate : 1);
 
 // ---------- 가격 계산 ----------
@@ -502,6 +511,8 @@ function render() {
     <span class="bar"><i style="width:${pct}%"></i></span>
     <span class="pill ${source === 'snapshot' || stale ? 'wait' : 'ok'}">${source === 'snapshot' ? '저장된 스냅샷' : stale ? '수집이 3시간 넘게 멈춤' : '1시간마다 자동 수집'}</span>`;
 
+  // 주얼 종류
+  $('#jewelSeg').innerHTML = Object.entries(data.jewels).map(([k, v]) => `<button data-jewel="${k}" class="${ui.jewel === k ? 'on' : ''}">${v.name}</button>`).join('');
   // 탭
   const groups = { all: '전체', ...data.groups, ...(data.bundles?.length ? { combo: '빌드 조합' } : {}) };
   if (!groups[ui.group]) ui.group = 'all';
@@ -536,23 +547,30 @@ function rxBlock(title, hint, chunks) {
 function renderRxPanel() {
   const cond = `기준 ${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]}`;
   $('#rxPanel').innerHTML = `<div class="rxcols">
-    <div>${rxBlock('① 바로 팔 것', `옵션 하나만으로 ${cond} 이상인 루비를 찾아요.`, chunkParts(sellPicks()))}</div>
-    <div>${rxBlock('② 제련 후보', `값나가는 옵션인데 수치가 조금 모자라거나, ${cond} 이상인 빌드 조합 옵션이 하나 붙은 루비를 찾아요. ①에 걸린 건 먼저 빼고 쓰세요.`, chunkParts(refinePicks()))}</div>
+    <div>${rxBlock(`① 바로 팔 것 (${JN()})`, `옵션 하나만으로 ${cond} 이상인 ${JN()}를 찾아요.`, chunkParts(sellPicks()))}</div>
+    <div>${rxBlock(`② 제련 후보 (${JN()})`, `값나가는 옵션인데 수치가 조금 모자라거나, ${cond} 이상인 빌드 조합 옵션이 하나 붙은 ${JN()}를 찾아요. ①에 걸린 건 먼저 빼고 쓰세요.`, chunkParts(refinePicks()))}</div>
   </div><div class="hint" style="margin-top:8px">보관함 검색창은 ${RX_LIMIT}자까지라 넘으면 나눠서 보여줘요.</div>`;
 }
 
 // ---------- 루비 감정 ----------
 // 게임에서 Ctrl+C(또는 Ctrl+Alt+C)로 복사한 아이템 글을 읽어서 옵션과 수치를 찾음
-let modMatchers = null;
+const matcherCache = {};
 function buildMatchers() {
-  modMatchers = data.mods.map((m) => {
+  return (matcherCache[ui.jewel] ||= data.mods.map((m) => {
     const t = m.text.split('\n')[0];
     const src = esc(t).replace('\\{0\\}', '([+-]?\\d+(?:\\.\\d+)?)');
     return { m, re: new RegExp('^' + src + '$') };
-  });
+  }));
+}
+function detectJewel(text) {
+  for (const [k, v] of Object.entries(data.jewels)) if (text.includes(v.name)) return k;
+  if (/Sapphire/.test(text)) return 'sapphire';
+  if (/Emerald/.test(text)) return 'emerald';
+  if (/Ruby/.test(text)) return 'ruby';
+  return null;
 }
 function parseItem(text) {
-  if (!modMatchers) buildMatchers();
+  const modMatchers = buildMatchers();
   const lines = text.split(/\r?\n/).map((l) => l.trim())
     .map((l) => l.replace(/\((-?[\d.]+)\s*[-—–~]\s*(-?[\d.]+)\)/g, '')) // Ctrl+Alt+C의 "13(10-20)%" 범위 표시 제거
     .map((l) => l.replace(/\s*\([^()]*\)\s*$/, '').replace(/\[[^\]|]*\|([^\]]*)\]/g, '$1').trim()) // 끝의 (augmented) 같은 꼬리표, [영문|한글] 표기
@@ -564,7 +582,7 @@ function parseItem(text) {
       if (mm) { found.push({ m, v: mm[1] == null ? null : Number(mm[1]) }); break; }
     }
   }
-  const isRuby = /루비|Ruby/.test(text);
+  const isRuby = !!detectJewel(text);
   const corrupted = lines.some((l) => l === '타락' || l === 'Corrupted');
   return { found, isRuby, corrupted };
 }
@@ -581,16 +599,19 @@ function modValue(m, v) {
 }
 function similarLink(found) {
   const query = {
-    query: { status: { option: 'securable' }, type: '루비',
+    query: { status: { option: 'securable' }, type: data.jewels[ui.jewel].type,
       stats: [{ type: 'and', filters: found.map((x) => (x.v == null ? { id: x.m.filters[0].id } : { id: x.m.filters[0].id, value: { min: x.v } })) }] },
     sort: { price: 'asc' },
   };
   return `${data.tradeOrigin}/trade2/search/poe2/${encodeURIComponent(data.league)}?q=${encodeURIComponent(JSON.stringify(query))}`;
 }
 function appraise(text) {
+  if (!text.trim()) return '<div class="hint">게임에서 루비·사파이어·에메랄드에 마우스를 올리고 <b>Ctrl+C</b> 한 다음, 위 칸에 붙여넣으세요(Ctrl+V).</div>';
+  // 붙여넣은 주얼 종류에 맞춰 화면도 자동 전환
+  const jw = detectJewel(text);
+  if (jw && jw !== ui.jewel && data.jewels[jw]) { ui.jewel = jw; SAVE('jewel', jw); applyJewel(); setTimeout(render, 0); }
   const { found, isRuby, corrupted } = parseItem(text);
-  if (!text.trim()) return '<div class="hint">게임에서 루비에 마우스를 올리고 <b>Ctrl+C</b> 한 다음, 위 칸에 붙여넣으세요(Ctrl+V).</div>';
-  if (!found.length) return `<div class="hint">${isRuby ? '이 루비에서 시세 대상 옵션(드랍 기본 옵션)을 찾지 못했어요.' : '루비 아이템 글이 아닌 것 같아요. 게임에서 루비에 마우스를 올리고 Ctrl+C로 복사해 주세요.'}</div>`;
+  if (!found.length) return `<div class="hint">${isRuby ? `이 ${JN()}에서 시세 대상 옵션(드랍 기본 옵션)을 찾지 못했어요.` : '주얼 아이템 글이 아닌 것 같아요. 게임에서 루비·사파이어·에메랄드에 마우스를 올리고 Ctrl+C로 복사해 주세요.'}</div>`;
   // 옵션별
   const rowsHtml = found.map((x) => {
     const val = modValue(x.m, x.v);
@@ -617,10 +638,10 @@ function appraise(text) {
     : anyGood && !corrupted ? ['refine', '제련', '지금은 기준 미달이지만 값나가는 옵션이 좋은 수치로 붙어 있어요. 같은 빌드 옵션을 더 붙이면 값이 올라요.']
     : ['trash', '버림', corrupted ? '기준 미달이고 타락이라 더 손볼 수 없어요.' : '값나가는 옵션이 없어요.'];
   return `<div class="verdict ${verdictText[0]}"><b>${verdictText[1]}</b><span>${verdictText[2]}</span></div>
-    ${corrupted ? '<div class="small">타락한 루비예요.</div>' : ''}
+    <div class="small">${JN()}${corrupted ? ' · 타락' : ''}</div>
     <table class="aptable"><tbody>${rowsHtml.map((r) => r.html).join('')}</tbody></table>
     ${combos.length ? `<div class="small" style="margin-top:6px">빌드 조합: ${combos.map((c) => `<a class="linkbtn" href="${tradeLink(c.res)}" target="_blank" rel="noopener">${c.b.name} ${c.k}개 이상 · ${c.s?.n ? fmt(c.s.med) : '시세 없음'}</a>`).join(' · ')}</div>` : ''}
-    <div style="margin-top:10px"><a class="btn ghost" href="${similarLink(found)}" target="_blank" rel="noopener">이 루비와 같은 옵션·수치 이상 매물 보기 (거래소)</a></div>
+    <div style="margin-top:10px"><a class="btn ghost" href="${similarLink(found)}" target="_blank" rel="noopener">이 ${JN()}와 같은 옵션·수치 이상 매물 보기 (거래소)</a></div>
     <div class="small" style="margin-top:6px">예상 시세는 옵션 하나·조합 기준 시세 중 가장 높은 값이에요. 정확한 등록가는 위 버튼으로 실제 경쟁 매물 최저가를 보고 조금 낮게 정하세요.</div>`;
 }
 function renderAppraise() {
@@ -650,6 +671,10 @@ async function load() {
     }
   }
   data.bundles ||= []; data.history ||= {};
+  data.jewels ||= { ruby: { name: '루비', type: '루비' } };
+  data.allMods = data.mods; data.allBundles = data.bundles;
+  if (!data.jewels[ui.jewel]) ui.jewel = 'ruby';
+  applyJewel();
   if (data.rates?.divine > 0) ui.divRate = data.rates.divine;
   if (data.rates?.chaos > 0) ui.chaosRate = data.rates.chaos;
   render();
@@ -676,6 +701,8 @@ $('#apText').addEventListener('paste', (e) => {
 });
 document.addEventListener('click', async (e) => {
   const g = e.target.closest('[data-g]'); if (g) { ui.group = g.dataset.g; SAVE('group', ui.group); render(); return; }
+  const jw = e.target.closest('[data-jewel]');
+  if (jw) { ui.jewel = jw.dataset.jewel; SAVE('jewel', ui.jewel); applyJewel(); ui.open.clear(); render(); return; }
   const u = e.target.closest('[data-unit]'); if (u) { ui.unit = u.dataset.unit; SAVE('unit', ui.unit); render(); return; }
   if (e.target.closest('#rxAll')) {
     const p = $('#rxPanel');
@@ -687,7 +714,7 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('#apBtn')) {
     const p = $('#apPanel');
     p.hidden = !p.hidden;
-    $('#apBtn').textContent = p.hidden ? '루비 감정' : '감정 닫기';
+    $('#apBtn').textContent = p.hidden ? '주얼 감정' : '감정 닫기';
     if (!p.hidden) { renderAppraise(); $('#apText').focus(); }
     return;
   }
