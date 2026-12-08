@@ -110,6 +110,7 @@
   .jewelseg button { font-weight: 600; }
   .hotrx { margin: 4px 0 12px; padding: 10px 12px; border: 1px solid rgba(224,71,91,.45); border-radius: 10px; background: var(--ruby-soft); }
   .hotrx .chunk { margin-top: 6px; }
+  .combobox { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(224,71,91,.3); }
   .rxcols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   .rxpanel details { margin-top: 6px; }
   .aprow { display: flex; gap: 10px; align-items: stretch; }
@@ -574,7 +575,8 @@ function rxBlock(title, hint, chunks) {
 // "기준 이상만 보기"를 켜면 표 위에 지금 보이는 옵션들의 정규식을 한 줄로
 function renderHotRx() {
   const box = $('#hotRx');
-  if (!ui.hotOnly || isCombo()) { box.hidden = true; return; }
+  if (!ui.hotOnly) { box.hidden = true; return; }
+  if (isCombo()) { box.hidden = false; box.innerHTML = hotComboRxHtml(); return; }
   const chunks = chunkParts(sellPicks());
   const n = chunks.reduce((a, c) => a + c.items.length, 0);
   box.hidden = false;
@@ -583,6 +585,19 @@ function renderHotRx() {
     : `<div class="small">기준 이상 ${JN()} 옵션 ${n}개 정규식 · 보관함 검색창에 붙여넣기${chunks.length > 1 ? ` · 250자 제한 때문에 ${chunks.length}줄로 나눴어요` : ''}</div>
       ${chunks.map((c, i) => `<div class="chunk"><code>${c.rx.replace(/</g, '&lt;')}</code>
         <div><button class="btn" data-rx="${encodeURIComponent(c.rx)}">${chunks.length > 1 ? `${i + 1}줄 복사` : '복사'}</button><div class="len">${c.rx.length}자</div></div></div>`).join('')}`;
+}
+// 빌드 조합: 보관함 검색은 띄어쓰기 = "모두 만족"이라 조합 하나를 한 줄로 못 묶음 → 기준 이상 조합마다 정규식 목록
+function hotComboRxHtml() {
+  const list = rows(); // 기준 이상만 보기 상태의 조합 줄
+  if (!list.length) return `<span class="small">기준 이상인 조합이 없어서 정규식이 없어요.</span>`;
+  return `<div class="small">기준 이상 빌드 조합 ${list.length}개 · 보관함 검색창에 한 줄씩 넣으면, 그 옵션들이 <b>모두</b> 좋은 수치로 붙은 ${JN()}만 찾아요.
+      조합은 "모두 만족" 조건이라 여러 조합을 한 줄로 합칠 수 없어서, 조합마다 따로 보여줘요.</div>
+    ${list.map((r) => {
+      const rxs = comboRegexes(r.b, r.k);
+      return `<div class="combobox"><b>${r.name}</b> <span class="small">· 중앙값 ${fmt(r.med)} · 정규식 ${rxs.length}개</span>
+        ${rxs.map((x) => `<div class="chunk"><code title="${x.label}">${x.rx.replace(/</g, '&lt;')}</code>
+          <div><button class="btn" data-rx="${encodeURIComponent(x.rx)}">복사</button></div></div>`).join('')}</div>`;
+    }).join('')}`;
 }
 function renderRxPanel() {
   const cond = `기준 ${num(ui.hotEx / rate(ui.unit))} ${UNIT_NAME[ui.unit]}`;
