@@ -460,6 +460,27 @@ function th(key, label) {
   const on = ui.sortKey === key;
   return `<th class="sort" data-sk="${key}">${label}${on ? (ui.sortDir === 'desc' ? ' ▼' : ' ▲') : ''}</th>`;
 }
+// 빌드 조합 정규식: 보관함 검색은 띄어쓰기로 나눈 "조건"을 모두 만족하는 것만 찾으므로(AND)
+// 묶음 옵션 중 k개를 고른 경우마다 정규식 하나씩 (예: 4개 중 2개 → 6가지)
+function choose(arr, k) {
+  if (k === 0) return [[]];
+  if (arr.length < k) return [];
+  const [h, ...t] = arr;
+  return [...choose(t, k - 1).map((c) => [h, ...c]), ...choose(t, k)];
+}
+function comboRegexes(b, k) {
+  const parts = b.members.map((x) => {
+    const m = data.mods.find((y) => y.key === x.modKey);
+    return m && { label: m.text.replace('{0}', unitLabel(x.good, m) + '+'), part: quote(rxPart(m, { values: [x.good] })) };
+  }).filter(Boolean);
+  return choose(parts, k).map((c) => ({ rx: c.map((p) => p.part).join(' '), label: c.map((p) => p.label).join(' + ') }));
+}
+function comboRegexHtml(b, k) {
+  const list = comboRegexes(b, k);
+  return `<div class="small" style="margin-bottom:6px">보관함 검색창에 하나씩 넣으면, 그 옵션들이 <b>모두</b> 좋은 수치(범위 절반 이상)로 붙은 ${JN()}만 찾아요. ${k}개 조합이 ${list.length}가지라 정규식도 ${list.length}개예요.</div>
+    ${list.map((x) => `<div class="chunk"><code title="${x.label}">${x.rx.replace(/</g, '&lt;')}</code>
+      <div><button class="btn ghost" data-rx="${encodeURIComponent(x.rx)}">복사</button><div class="len">${x.label.split(' + ').map((t) => t.replace(/ \d.*$/, '')).join(' + ')}</div></div></div>`).join('')}`;
+}
 function curveHtml(m) {
   return `<div class="curve">${m.bands.map((b) => {
     const res = data.results[`${m.key}@${b.label}`];
@@ -482,7 +503,9 @@ function rowHtml(r, i) {
       <td class="c-name"><div>${r.name}</div><div class="small" title="${members}">${r.b.members.map((x) => x.text.replace(/ \{0\}.*$/, '').replace(/\{0\}/, '')).join(' · ')}</div></td>
       <td class="c-verdict">${verdict(r)}</td><td class="c-std small">각 옵션 절반 이상</td>
       <td class="num c-count" data-l="매물">${r.count == null ? '-' : countText(r.count)}</td><td class="num c-min" data-l="최저">${fmt(r.min)}</td><td class="num med c-med" data-l="중앙값">${fmt(r.med)}</td>
-      <td class="num c-chg" data-l="24시간">${chgHtml(r.chg)}</td><td class="acts2 c-acts">${link}</td></tr>`;
+      <td class="num c-chg" data-l="24시간">${chgHtml(r.chg)}</td>
+      <td class="acts2 c-acts">${link}<button class="linkbtn" data-open="${r.id}">정규식 ${ui.open.has(r.id) ? '▴' : '▾'}</button></td></tr>
+      ${ui.open.has(r.id) ? `<tr class="detail"><td></td><td colspan="9">${comboRegexHtml(r.b, r.k)}</td></tr>` : ''}`;
   }
   const m = r.m, open = ui.open.has(m.key);
   const val = r.band.values[0] == null ? '보유' : unitLabel(r.band.values[0], m) + ' 이상';
